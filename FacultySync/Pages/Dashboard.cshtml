@@ -1,0 +1,99 @@
+@page
+@model FacultySync.Pages.DashboardModel
+@{
+    ViewData["Title"] = "Dashboard";
+}
+
+<div class="page-wrapper">
+    <div class="page-header">
+        <h1>Welcome, @Model.UserName 👋</h1>
+        <p>Here is your academic overview for today.</p>
+    </div>
+
+    <!-- Stat Cards -->
+    <div class="stats-grid">
+        <div class="stat-card">
+            <div class="stat-icon">👨‍🎓</div>
+            <div class="stat-number">@Model.TotalStudents</div>
+            <div class="stat-label">Total Students</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-icon">📚</div>
+            <div class="stat-number">@Model.TotalSubjects</div>
+            <div class="stat-label">Subjects</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-icon">📋</div>
+            <div class="stat-number">@Model.TodayAttendance</div>
+            <div class="stat-label">Present Today</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-icon">⚠️</div>
+            <div class="stat-number">@Model.LowGradeCount</div>
+            <div class="stat-label">At Risk Students</div>
+        </div>
+    </div>
+
+    <!-- Quick Actions -->
+    <div class="glass-card" style="margin-bottom: 1.5rem;">
+        <h2 style="font-size: 1rem; font-weight: 600; color: var(--text-mid); margin-bottom: 1rem;">Quick Actions</h2>
+        <div style="display: flex; gap: 0.8rem; flex-wrap: wrap;">
+            <a href="/Students/AddStudent" class="btn btn-primary">+ Add Student</a>
+            <a href="/Grades/AddGrade" class="btn btn-secondary">+ Add Grade</a>
+            <a href="/AttendancePage" class="btn btn-secondary">📋 Take Attendance</a>
+            <a href="/Reports" class="btn btn-secondary">📄 View Reports</a>
+        </div>
+    </div>
+
+    <!-- Recent Students -->
+    <div class="table-wrapper">
+        <div class="table-header">
+            <h2>Recent Students</h2>
+            <a href="/Students" class="btn btn-secondary btn-sm">View All</a>
+        </div>
+        @if (Model.RecentStudents.Count > 0)
+        {
+            <table>
+                <thead>
+                    <tr>
+                        <th>Student No.</th>
+                        <th>Name</th>
+                        <th>Course</th>
+                        <th>Year</th>
+                        <th>Section</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var s in Model.RecentStudents)
+                    {
+                        <tr>
+                            <td>@s.StudentNumber</td>
+                            <td>@s.FullName</td>
+                            <td>@s.Course</td>
+                            <td>Year @s.YearLevel</td>
+                            <td>@s.Section</td>
+                            <td>
+                                @if (s.Status == "Active")
+                                {
+                                    <span class="badge badge-success">Active</span>
+                                }
+                                else
+                                {
+                                    <span class="badge badge-warning">@s.Status</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+        else
+        {
+            <div class="empty-state">
+                <div class="empty-icon">👨‍🎓</div>
+                <p>No students yet. <a href="/Students/AddStudent">Add your first student.</a></p>
+            </div>
+        }
+    </div>
+</div>

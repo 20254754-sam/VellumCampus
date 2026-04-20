@@ -1,0 +1,68 @@
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+using MySql.Data.MySqlClient;
+
+namespace FacultySync.Pages.Students
+{
+    public class AddStudentModel : PageModel
+    {
+        private readonly IConfiguration _config;
+        public AddStudentModel(IConfiguration config) { _config = config; }
+
+        public string ErrorMessage { get; set; } = "";
+
+        public IActionResult OnGet()
+        {
+            if (string.IsNullOrEmpty(HttpContext.Session.GetString("UserName")))
+                return RedirectToPage("/Login");
+            return Page();
+        }
+
+        public IActionResult OnPost(string studentNumber, string fullName, string email,
+                                    string course, int yearLevel, string section, string status)
+        {
+            if (string.IsNullOrEmpty(HttpContext.Session.GetString("UserName")))
+                return RedirectToPage("/Login");
+
+            if (string.IsNullOrEmpty(studentNumber) || string.IsNullOrEmpty(fullName))
+            {
+                ErrorMessage = "Student number and full name are required.";
+                return Page();
+            }
+
+            string connString = _config.GetConnectionString("DefaultConnection")!;
+            using (MySqlConnection conn = new MySqlConnection(connString))
+            {
+                conn.Open();
+
+                string checkSql = "SELECT COUNT(*) FROM students WHERE student_number = @snum";
+                using (MySqlCommand checkCmd = new MySqlCommand(checkSql, conn))
+                {
+                    checkCmd.Parameters.AddWithValue("@snum", studentNumber);
+                    int count = Convert.ToInt32(checkCmd.ExecuteScalar());
+                    if (count > 0)
+                    {
+                        ErrorMessage = "This student number is already registered.";
+                        return Page();
+                    }
+                }
+
+                string sql = "INSERT INTO students (student_number, full_name, email, course, year_level, section, status) VALUES (@snum, @name, @email, @course, @year, @section, @status)";
+                using (MySqlCommand cmd = new MySqlCommand(sql, conn))
+                {
+                    cmd.Parameters.AddWithValue("@snum", studentNumber);
+                    cmd.Parameters.AddWithValue("@name", fullName);
+                    cmd.Parameters.AddWithValue("@email", email ?? "");
+                    cmd.Parameters.AddWithValue("@course", course ?? "BSIT");
+                    cmd.Parameters.AddWithValue("@year", yearLevel);
+                    cmd.Parameters.AddWithValue("@section", section ?? "");
+                    cmd.Parameters.AddWithValue("@status", status ?? "Active");
+                    cmd.ExecuteNonQuery();
+                }
+            }
+
+            TempData["SuccessMessage"] = "Student added successfully.";
+            return RedirectToPage("/Students");
+        }
+    }
+}

@@ -1,0 +1,153 @@
+@page
+@model FacultySync.Pages.ReportsModel
+@{
+    ViewData["Title"] = "Reports";
+}
+
+<div class="page-wrapper">
+    <div class="page-header">
+        <h1>Reports</h1>
+        <p>View academic performance summaries and attendance reports.</p>
+    </div>
+
+    <!-- Summary Stats -->
+    <div class="stats-grid" style="margin-bottom: 2rem;">
+        <div class="stat-card">
+            <div class="stat-icon">✅</div>
+            <div class="stat-number">@Model.PassedCount</div>
+            <div class="stat-label">Students Passed</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-icon">❌</div>
+            <div class="stat-number">@Model.FailedCount</div>
+            <div class="stat-label">Students Failed</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-icon">📊</div>
+            <div class="stat-number">@Model.ClassAverage.ToString("0.00")</div>
+            <div class="stat-label">Class Average</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-icon">⚠️</div>
+            <div class="stat-number">@Model.HighAbsenceCount</div>
+            <div class="stat-label">High Absences (3+)</div>
+        </div>
+    </div>
+
+    <!-- Grade Report Table -->
+    <div class="table-wrapper" style="margin-bottom: 1.5rem;">
+        <div class="table-header">
+            <h2>Grade Summary Report</h2>
+            <input type="text" id="gradeSearch" class="search-bar" placeholder="Search student..." oninput="filterGrades()" />
+        </div>
+
+        @if (Model.GradeReport.Count > 0)
+        {
+            <table id="gradeReportTable">
+                <thead>
+                    <tr>
+                        <th>Student No.</th>
+                        <th>Student Name</th>
+                        <th>Subject</th>
+                        <th>Prelim</th>
+                        <th>Midterm</th>
+                        <th>Finals</th>
+                        <th>Final Grade</th>
+                        <th>Remarks</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var g in Model.GradeReport)
+                    {
+                        <tr>
+                            <td>@g.StudentNumber</td>
+                            <td>@g.StudentName</td>
+                            <td>@g.SubjectCode</td>
+                            <td>@g.Prelim.ToString("0.00")</td>
+                            <td>@g.Midterm.ToString("0.00")</td>
+                            <td>@g.Finals.ToString("0.00")</td>
+                            <td><strong>@g.FinalGrade.ToString("0.00")</strong></td>
+                            <td>
+                                @if (g.Remarks == "Passed")
+                                {
+                                    <span class="badge badge-success">Passed</span>
+                                }
+                                else
+                                {
+                                    <span class="badge badge-danger">Failed</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+        else
+        {
+            <div class="empty-state">
+                <div class="empty-icon">📊</div>
+                <p>No grade records found.</p>
+            </div>
+        }
+    </div>
+
+    <!-- Attendance Summary -->
+    <div class="table-wrapper">
+        <div class="table-header">
+            <h2>Attendance Summary — At Risk Students (3+ Absences)</h2>
+        </div>
+
+        @if (Model.AbsenceSummary.Count > 0)
+        {
+            <table>
+                <thead>
+                    <tr>
+                        <th>Student No.</th>
+                        <th>Student Name</th>
+                        <th>Subject</th>
+                        <th>Total Absences</th>
+                        <th>Risk Level</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var a in Model.AbsenceSummary)
+                    {
+                        <tr>
+                            <td>@a.StudentNumber</td>
+                            <td>@a.StudentName</td>
+                            <td>@a.SubjectName</td>
+                            <td><strong>@a.AbsenceCount</strong></td>
+                            <td>
+                                @if (a.AbsenceCount >= 6)
+                                {
+                                    <span class="badge badge-danger">High Risk</span>
+                                }
+                                else
+                                {
+                                    <span class="badge badge-warning">At Risk</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+        else
+        {
+            <div class="empty-state">
+                <div class="empty-icon">🎉</div>
+                <p>No students with 3 or more absences.</p>
+            </div>
+        }
+    </div>
+</div>
+
+<script>
+    function filterGrades() {
+        var input = document.getElementById("gradeSearch").value.toLowerCase();
+        var rows = document.querySelectorAll("#gradeReportTable tbody tr");
+        rows.forEach(function(row) {
+            row.style.display = row.innerText.toLowerCase().includes(input) ? "" : "none";
+        });
+    }
+</script>

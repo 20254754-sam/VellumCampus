@@ -1,0 +1,41 @@
+@page
+@model FacultySync.Pages.AttendancePageModel
+
+<h1>Attendance</h1>
+
+<form method="post" asp-page-handler="SaveAttendance">
+    <input type="text" name="studentName" placeholder="Student Name" required />
+
+    <select name="status">
+        <option value="Present">Present</option>
+        <option value="Absent">Absent</option>
+    </select>
+
+    <button type="submit">Save</button>
+</form>
+
+<table>
+    <thead>
+        <tr>
+            <th>Name</th>
+            <th>Status</th>
+            <th>Date</th>
+            <th>Action</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var item in Model.AttendanceList)
+        {
+            <tr>
+                <td>@item.StudentName</td>
+                <td>@item.Status</td>
+                <td>@item.Date</td>
+                <td>
+                    <form method="post" asp-page-handler="Delete" asp-route-id="@item.Id">
+                        <button type="submit">Delete</button>
+                    </form>
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>

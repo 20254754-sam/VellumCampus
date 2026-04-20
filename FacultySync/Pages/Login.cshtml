@@ -1,0 +1,58 @@
+@page
+@model FacultySync.Pages.LoginModel
+@{
+    Layout = null;
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Login - FacultySync</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="~/css/site.css" />
+</head>
+<body>
+<div class="auth-wrapper">
+    <div class="auth-card">
+        <div class="auth-logo">
+            <div style="font-size: 3rem; margin-bottom: 0.5rem;">🎓</div>
+            <h1>FacultySync</h1>
+            <p>Academic Management System</p>
+        </div>
+
+        @if (!string.IsNullOrEmpty(Model.ErrorMessage))
+        {
+            <div class="alert alert-danger">@Model.ErrorMessage</div>
+        }
+
+        <form method="post">
+            <div class="form-group">
+                <label>Email Address</label>
+                <input type="email" name="email" class="form-control" placeholder="Enter your email" required />
+            </div>
+
+            <div class="form-group">
+                <label>Password</label>
+                <input type="password" name="password" class="form-control" placeholder="Enter your password" required />
+            </div>
+
+            <button type="submit" class="btn btn-primary" style="width: 100%; justify-content: center; padding: 0.75rem;">
+                Login
+            </button>
+        </form>
+
+        <div class="auth-footer">
+            No account yet? <a href="/Register">Register here</a>
+        </div>
+
+        <div style="margin-top: 1.5rem; padding: 1rem; background: rgba(102,126,234,0.07); border-radius: 10px; font-size: 0.78rem; color: var(--text-light);">
+            <strong style="color: var(--text-mid);">Sample Accounts:</strong><br>
+            Admin: admin@facultysync.edu / admin123<br>
+            Faculty: sinidal@facultysync.edu / faculty123
+        </div>
+    </div>
+</div>
+</body>
+</html>

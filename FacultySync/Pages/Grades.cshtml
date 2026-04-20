@@ -1,0 +1,102 @@
+@page
+@model FacultySync.Pages.GradesModel
+@{
+    ViewData["Title"] = "Grades";
+}
+
+<div class="page-wrapper">
+    <div class="page-header">
+        <h1>Grade Management</h1>
+        <p>Record and manage student grades per subject.</p>
+    </div>
+
+    @if (!string.IsNullOrEmpty(Model.SuccessMessage))
+    {
+        <div class="alert alert-success">@Model.SuccessMessage</div>
+    }
+
+    <div class="table-wrapper">
+        <div class="table-header">
+            <h2>All Grades (@Model.GradeList.Count)</h2>
+            <div style="display: flex; gap: 0.6rem; align-items: center;">
+                <input type="text" id="searchInput" class="search-bar" placeholder="Search..." oninput="filterTable()" />
+                <a href="/Grades/AddGrade" class="btn btn-primary btn-sm">+ Add Grade</a>
+            </div>
+        </div>
+
+        @if (Model.GradeList.Count > 0)
+        {
+            <table id="gradeTable">
+                <thead>
+                    <tr>
+                        <th>Student No.</th>
+                        <th>Student Name</th>
+                        <th>Subject</th>
+                        <th>Prelim</th>
+                        <th>Midterm</th>
+                        <th>Finals</th>
+                        <th>Final Grade</th>
+                        <th>Remarks</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var g in Model.GradeList)
+                    {
+                        <tr>
+                            <td>@g.StudentNumber</td>
+                            <td>@g.StudentName</td>
+                            <td>@g.SubjectCode</td>
+                            <td>@g.Prelim.ToString("0.00")</td>
+                            <td>@g.Midterm.ToString("0.00")</td>
+                            <td>@g.Finals.ToString("0.00")</td>
+                            <td><strong>@g.FinalGrade.ToString("0.00")</strong></td>
+                            <td>
+                                @if (g.Remarks == "Passed")
+                                {
+                                    <span class="badge badge-success">Passed</span>
+                                }
+                                else if (g.Remarks == "Failed")
+                                {
+                                    <span class="badge badge-danger">Failed</span>
+                                }
+                                else
+                                {
+                                    <span class="badge badge-warning">@g.Remarks</span>
+                                }
+                            </td>
+                            <td>
+                                <div style="display: flex; gap: 0.4rem;">
+                                    <a href="/Grades/EditGrade?id=@g.GradeId" class="btn btn-secondary btn-sm">Edit</a>
+                                    <form method="post" asp-page-handler="Delete" asp-route-id="@g.GradeId" style="display:inline">
+                                        <button type="submit" class="btn btn-danger btn-sm"
+                                            onclick="return confirm('Delete this grade record?')">
+                                            Delete
+                                        </button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+        else
+        {
+            <div class="empty-state">
+                <div class="empty-icon">📊</div>
+                <p>No grade records yet. <a href="/Grades/AddGrade">Add the first grade.</a></p>
+            </div>
+        }
+    </div>
+</div>
+
+<script>
+    function filterTable() {
+        var input = document.getElementById("searchInput").value.toLowerCase();
+        var rows = document.querySelectorAll("#gradeTable tbody tr");
+        rows.forEach(function(row) {
+            row.style.display = row.innerText.toLowerCase().includes(input) ? "" : "none";
+        });
+    }
+</script>

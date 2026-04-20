@@ -1,0 +1,86 @@
+@page
+@model FacultySync.Pages.Grades.EditGradeModel
+@{
+    ViewData["Title"] = "Edit Grade";
+}
+
+<div class="page-wrapper">
+    <div class="page-header">
+        <h1>Edit Grade Record</h1>
+        <p>Update the grade for <strong>@Model.StudentName</strong> — @Model.SubjectCode</p>
+    </div>
+
+    <div class="form-section">
+        <div class="form-title">Update Grades</div>
+
+        @if (!string.IsNullOrEmpty(Model.ErrorMessage))
+        {
+            <div class="alert alert-danger">@Model.ErrorMessage</div>
+        }
+
+        <form method="post">
+            <input type="hidden" name="gradeId" value="@Model.GradeId" />
+
+            <div class="form-group">
+                <label>Student</label>
+                <input type="text" class="form-control" value="@Model.StudentName" readonly
+                       style="background: rgba(102,126,234,0.07);" />
+            </div>
+
+            <div class="form-group">
+                <label>Subject</label>
+                <input type="text" class="form-control" value="@Model.SubjectCode - @Model.SubjectName" readonly
+                       style="background: rgba(102,126,234,0.07);" />
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Prelim Grade</label>
+                    <input type="number" name="prelim" class="form-control"
+                           value="@Model.Prelim" min="0" max="100" step="0.01"
+                           id="prelim" oninput="computeFinal()" />
+                </div>
+                <div class="form-group">
+                    <label>Midterm Grade</label>
+                    <input type="number" name="midterm" class="form-control"
+                           value="@Model.Midterm" min="0" max="100" step="0.01"
+                           id="midterm" oninput="computeFinal()" />
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Finals Grade</label>
+                    <input type="number" name="finals" class="form-control"
+                           value="@Model.Finals" min="0" max="100" step="0.01"
+                           id="finals" oninput="computeFinal()" />
+                </div>
+                <div class="form-group">
+                    <label>Final Grade (Auto-computed)</label>
+                    <input type="number" name="finalGrade" class="form-control" id="finalGrade"
+                           value="@Model.FinalGrade" readonly
+                           style="background: rgba(102,126,234,0.07); font-weight: 600;" />
+                </div>
+            </div>
+
+            <div class="glass-card" style="padding: 0.8rem 1rem; font-size: 0.82rem; color: var(--text-light); margin-bottom: 1rem;">
+                Formula: Final Grade = (Prelim × 30%) + (Midterm × 30%) + (Finals × 40%)
+            </div>
+
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Update Grade</button>
+                <a href="/Grades" class="btn btn-secondary">Cancel</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+    function computeFinal() {
+        var prelim = parseFloat(document.getElementById("prelim").value) || 0;
+        var midterm = parseFloat(document.getElementById("midterm").value) || 0;
+        var finals = parseFloat(document.getElementById("finals").value) || 0;
+        var final = (prelim * 0.30) + (midterm * 0.30) + (finals * 0.40);
+        document.getElementById("finalGrade").value = final.toFixed(2);
+    }
+</script>
