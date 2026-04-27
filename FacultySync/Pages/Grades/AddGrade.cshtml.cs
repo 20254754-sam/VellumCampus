@@ -12,26 +12,51 @@ namespace FacultySync.Pages.Grades
         public string ErrorMessage { get; set; } = "";
         public Dictionary<int, string> StudentOptions { get; set; } = new Dictionary<int, string>();
         public Dictionary<int, string> SubjectOptions { get; set; } = new Dictionary<int, string>();
+        public List<string> SectionOptions { get; set; } = new List<string>();
+        public string UserRole { get; set; } = "";
+        public int SelectedSubjectId { get; set; }
+        public string SelectedSection { get; set; } = "";
+        public int SelectedStudentId { get; set; }
+        public decimal Prelim { get; set; }
+        public decimal Midterm { get; set; }
+        public decimal Finals { get; set; }
+        public decimal FinalGrade { get; set; }
 
-        public IActionResult OnGet()
+        public IActionResult OnGet(int? subjectId, string? section, int? studentId)
         {
             if (string.IsNullOrEmpty(HttpContext.Session.GetString("UserName")))
                 return RedirectToPage("/Login");
 
-            LoadDropdowns();
+            UserRole = HttpContext.Session.GetString("UserRole") ?? "";
+            if (!CanManageGrades())
+                return RedirectToPage("/Dashboard");
+
+            LoadSelections(subjectId, section, studentId);
             return Page();
         }
 
         public IActionResult OnPost(int studentId, int subjectId, decimal prelim,
-                                    decimal midterm, decimal finals, decimal finalGrade)
+                                    decimal midterm, decimal finals, decimal finalGrade, string? selectedSection)
         {
             if (string.IsNullOrEmpty(HttpContext.Session.GetString("UserName")))
                 return RedirectToPage("/Login");
 
+            UserRole = HttpContext.Session.GetString("UserRole") ?? "";
+            if (!CanManageGrades())
+                return RedirectToPage("/Dashboard");
+
+            SelectedSubjectId = subjectId;
+            SelectedSection = selectedSection ?? "";
+            SelectedStudentId = studentId;
+            Prelim = prelim;
+            Midterm = midterm;
+            Finals = finals;
+            FinalGrade = finalGrade;
+
             if (studentId == 0 || subjectId == 0)
             {
-                ErrorMessage = "Please select a student and subject.";
-                LoadDropdowns();
+                ErrorMessage = "Please select a subject, section, and student.";
+                LoadSelections(subjectId == 0 ? null : subjectId, SelectedSection, studentId == 0 ? null : studentId);
                 return Page();
             }
 
@@ -41,6 +66,21 @@ namespace FacultySync.Pages.Grades
             using (MySqlConnection conn = new MySqlConnection(connString))
             {
                 conn.Open();
+                EnsureSubjectStudentTable(conn);
+
+                if (!CanAccessSubject(conn, subjectId))
+                {
+                    ErrorMessage = "You can only add grades for your assigned subjects.";
+                    LoadSelections(subjectId, SelectedSection, studentId);
+                    return Page();
+                }
+
+                if (!IsStudentEnrolledInSubjectSection(conn, studentId, subjectId, SelectedSection))
+                {
+                    ErrorMessage = "Select a student enrolled in the chosen subject and section.";
+                    LoadSelections(subjectId, SelectedSection, studentId);
+                    return Page();
+                }
 
                 string checkSql = "SELECT COUNT(*) FROM grades WHERE student_id = @sid AND subject_id = @subid";
                 using (MySqlCommand checkCmd = new MySqlCommand(checkSql, conn))
@@ -51,7 +91,7 @@ namespace FacultySync.Pages.Grades
                     if (count > 0)
                     {
                         ErrorMessage = "A grade record for this student and subject already exists. Use Edit instead.";
-                        LoadDropdowns();
+                        LoadSelections(subjectId, SelectedSection, studentId);
                         return Page();
                     }
                 }
@@ -71,36 +111,215 @@ namespace FacultySync.Pages.Grades
             }
 
             TempData["SuccessMessage"] = "Grade added successfully.";
-            return RedirectToPage("/Grades");
+            return RedirectToPage("/Grades", new { subjectId, section = SelectedSection });
         }
 
-        private void LoadDropdowns()
+        private void LoadSelections(int? subjectId, string? section, int? studentId)
         {
+            StudentOptions.Clear();
+            SubjectOptions.Clear();
+            SectionOptions.Clear();
+
             string connString = _config.GetConnectionString("DefaultConnection")!;
             using (MySqlConnection conn = new MySqlConnection(connString))
             {
                 conn.Open();
+                EnsureSubjectStudentTable(conn);
 
-                string studentSql = "SELECT student_id, student_number, full_name FROM students WHERE status = 'Active' ORDER BY full_name";
-                using (MySqlCommand cmd = new MySqlCommand(studentSql, conn))
+                string subjectSql = UserRole == "Admin"
+                    ? "SELECT subject_id, subject_code, subject_name FROM subjects ORDER BY subject_code"
+                    : "SELECT subject_id, subject_code, subject_name FROM subjects WHERE faculty_id = @facultyId ORDER BY subject_code";
+
+                using (MySqlCommand cmd = new MySqlCommand(subjectSql, conn))
                 {
+                    if (UserRole != "Admin")
+                    {
+                        cmd.Parameters.AddWithValue("@facultyId", GetCurrentUserId());
+                    }
+
                     using (var reader = cmd.ExecuteReader())
                     {
                         while (reader.Read())
-                            StudentOptions.Add(reader.GetInt32(0), $"{reader.GetString(1)} - {reader.GetString(2)}");
+                        {
+                            SubjectOptions.Add(reader.GetInt32(0), $"{reader.GetString(1)} - {reader.GetString(2)}");
+                        }
                     }
                 }
 
-                string subjectSql = "SELECT subject_id, subject_code, subject_name FROM subjects ORDER BY subject_code";
-                using (MySqlCommand cmd = new MySqlCommand(subjectSql, conn))
+                if (SubjectOptions.Count == 0)
                 {
+                    return;
+                }
+
+                SelectedSubjectId = ResolveSelectedSubjectId(subjectId);
+
+                string sectionSql = @"
+                    SELECT DISTINCT s.section
+                    FROM subject_students ss
+                    JOIN students s ON ss.student_id = s.student_id
+                    WHERE ss.subject_id = @subjectId
+                      AND ss.is_active = 1
+                      AND s.status = 'Active'
+                      AND s.section IS NOT NULL
+                      AND TRIM(s.section) <> ''
+                    ORDER BY s.section";
+                using (MySqlCommand cmd = new MySqlCommand(sectionSql, conn))
+                {
+                    cmd.Parameters.AddWithValue("@subjectId", SelectedSubjectId);
                     using (var reader = cmd.ExecuteReader())
                     {
                         while (reader.Read())
-                            SubjectOptions.Add(reader.GetInt32(0), $"{reader.GetString(1)} - {reader.GetString(2)}");
+                        {
+                            SectionOptions.Add(reader.GetString(0));
+                        }
+                    }
+                }
+
+                SelectedSection = ResolveSelectedSection(section);
+
+                if (SelectedSubjectId > 0 && !string.IsNullOrWhiteSpace(SelectedSection))
+                {
+                    string studentSql = @"
+                        SELECT s.student_id, s.student_number, s.full_name
+                        FROM subject_students ss
+                        JOIN students s ON ss.student_id = s.student_id
+                        WHERE ss.subject_id = @subjectId
+                          AND ss.is_active = 1
+                          AND s.status = 'Active'
+                          AND s.section = @section
+                          AND NOT EXISTS (
+                              SELECT 1
+                              FROM grades g
+                              WHERE g.student_id = s.student_id
+                                AND g.subject_id = @subjectId
+                          )
+                        ORDER BY s.full_name";
+                    using (MySqlCommand cmd = new MySqlCommand(studentSql, conn))
+                    using (var reader = LoadStudents(cmd, SelectedSubjectId, SelectedSection))
+                    {
+                        while (reader.Read())
+                        {
+                            StudentOptions.Add(reader.GetInt32(0), $"{reader.GetString(1)} - {reader.GetString(2)}");
+                        }
                     }
                 }
             }
+
+            if (studentId.HasValue && StudentOptions.ContainsKey(studentId.Value))
+            {
+                SelectedStudentId = studentId.Value;
+            }
+        }
+
+        private MySqlDataReader LoadStudents(MySqlCommand cmd, int subjectId, string section)
+        {
+            cmd.Parameters.AddWithValue("@subjectId", subjectId);
+            cmd.Parameters.AddWithValue("@section", section);
+            return cmd.ExecuteReader();
+        }
+
+        private int ResolveSelectedSubjectId(int? requestedSubjectId)
+        {
+            if (requestedSubjectId.HasValue && SubjectOptions.ContainsKey(requestedSubjectId.Value))
+            {
+                return requestedSubjectId.Value;
+            }
+
+            return SubjectOptions.Keys.First();
+        }
+
+        private string ResolveSelectedSection(string? requestedSection)
+        {
+            if (!string.IsNullOrWhiteSpace(requestedSection) &&
+                SectionOptions.Any(s => string.Equals(s, requestedSection, StringComparison.OrdinalIgnoreCase)))
+            {
+                return SectionOptions.First(s => string.Equals(s, requestedSection, StringComparison.OrdinalIgnoreCase));
+            }
+
+            return SectionOptions.FirstOrDefault() ?? "";
+        }
+
+        private bool CanAccessSubject(MySqlConnection conn, int subjectId)
+        {
+            if (UserRole == "Admin")
+            {
+                return true;
+            }
+
+            string sql = "SELECT COUNT(*) FROM subjects WHERE subject_id = @subjectId AND faculty_id = @facultyId";
+            using (MySqlCommand cmd = new MySqlCommand(sql, conn))
+            {
+                cmd.Parameters.AddWithValue("@subjectId", subjectId);
+                cmd.Parameters.AddWithValue("@facultyId", GetCurrentUserId());
+                return Convert.ToInt32(cmd.ExecuteScalar()) > 0;
+            }
+        }
+
+        private bool IsStudentEnrolledInSubjectSection(MySqlConnection conn, int studentId, int subjectId, string section)
+        {
+            string sql = @"
+                SELECT COUNT(*)
+                FROM subject_students ss
+                JOIN students s ON ss.student_id = s.student_id
+                WHERE ss.student_id = @studentId
+                  AND ss.subject_id = @subjectId
+                  AND ss.is_active = 1
+                  AND (@section = '' OR s.section = @section)";
+            using (MySqlCommand cmd = new MySqlCommand(sql, conn))
+            {
+                cmd.Parameters.AddWithValue("@studentId", studentId);
+                cmd.Parameters.AddWithValue("@subjectId", subjectId);
+                cmd.Parameters.AddWithValue("@section", section ?? "");
+                return Convert.ToInt32(cmd.ExecuteScalar()) > 0;
+            }
+        }
+
+        private void EnsureSubjectStudentTable(MySqlConnection conn)
+        {
+            string createSql = @"
+                CREATE TABLE IF NOT EXISTS subject_students (
+                    subject_student_id INT PRIMARY KEY AUTO_INCREMENT,
+                    subject_id INT NOT NULL,
+                    student_id INT NOT NULL,
+                    is_active TINYINT(1) NOT NULL DEFAULT 1,
+                    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE KEY uk_subject_student (subject_id, student_id),
+                    CONSTRAINT fk_subject_students_subject FOREIGN KEY (subject_id) REFERENCES subjects(subject_id),
+                    CONSTRAINT fk_subject_students_student FOREIGN KEY (student_id) REFERENCES students(student_id)
+                )";
+            using (MySqlCommand createCmd = new MySqlCommand(createSql, conn))
+            {
+                createCmd.ExecuteNonQuery();
+            }
+
+            string seedSql = @"
+                INSERT INTO subject_students (subject_id, student_id, is_active)
+                SELECT roster.subject_id, roster.student_id, 1
+                FROM (
+                    SELECT DISTINCT subject_id, student_id
+                    FROM grades
+                    UNION
+                    SELECT DISTINCT subject_id, student_id
+                    FROM attendance
+                ) roster
+                LEFT JOIN subject_students ss
+                    ON ss.subject_id = roster.subject_id
+                   AND ss.student_id = roster.student_id
+                WHERE ss.subject_student_id IS NULL";
+            using (MySqlCommand seedCmd = new MySqlCommand(seedSql, conn))
+            {
+                seedCmd.ExecuteNonQuery();
+            }
+        }
+
+        private bool CanManageGrades()
+        {
+            return UserRole == "Admin" || UserRole == "Faculty";
+        }
+
+        private int GetCurrentUserId()
+        {
+            return int.TryParse(HttpContext.Session.GetString("UserId"), out int userId) ? userId : 0;
         }
     }
 }

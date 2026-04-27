@@ -18,11 +18,16 @@ namespace FacultySync.Pages.Grades
         public decimal Finals { get; set; }
         public decimal FinalGrade { get; set; }
         public string ErrorMessage { get; set; } = "";
+        public string UserRole { get; set; } = "";
 
         public IActionResult OnGet(int id)
         {
             if (string.IsNullOrEmpty(HttpContext.Session.GetString("UserName")))
                 return RedirectToPage("/Login");
+
+            UserRole = HttpContext.Session.GetString("UserRole") ?? "";
+            if (!CanManageGrades())
+                return RedirectToPage("/Dashboard");
 
             string connString = _config.GetConnectionString("DefaultConnection")!;
             using (MySqlConnection conn = new MySqlConnection(connString))
@@ -34,11 +39,14 @@ namespace FacultySync.Pages.Grades
                     FROM grades g
                     JOIN students s ON g.student_id = s.student_id
                     JOIN subjects sub ON g.subject_id = sub.subject_id
-                    WHERE g.grade_id = @id";
+                    WHERE g.grade_id = @id
+                      AND (@isAdmin = 1 OR sub.faculty_id = @facultyId)";
 
                 using (MySqlCommand cmd = new MySqlCommand(sql, conn))
                 {
                     cmd.Parameters.AddWithValue("@id", id);
+                    cmd.Parameters.AddWithValue("@isAdmin", UserRole == "Admin" ? 1 : 0);
+                    cmd.Parameters.AddWithValue("@facultyId", GetCurrentUserId());
                     using (var reader = cmd.ExecuteReader())
                     {
                         if (reader.Read())
@@ -67,13 +75,22 @@ namespace FacultySync.Pages.Grades
             if (string.IsNullOrEmpty(HttpContext.Session.GetString("UserName")))
                 return RedirectToPage("/Login");
 
+            UserRole = HttpContext.Session.GetString("UserRole") ?? "";
+            if (!CanManageGrades())
+                return RedirectToPage("/Dashboard");
+
             string remarks = finalGrade >= 75 ? "Passed" : "Failed";
             string connString = _config.GetConnectionString("DefaultConnection")!;
 
             using (MySqlConnection conn = new MySqlConnection(connString))
             {
                 conn.Open();
-                string sql = "UPDATE grades SET prelim = @prelim, midterm = @midterm, finals = @finals, final_grade = @final, remarks = @remarks WHERE grade_id = @id";
+                string sql = @"
+                    UPDATE grades g
+                    JOIN subjects sub ON g.subject_id = sub.subject_id
+                    SET g.prelim = @prelim, g.midterm = @midterm, g.finals = @finals, g.final_grade = @final, g.remarks = @remarks
+                    WHERE g.grade_id = @id
+                      AND (@isAdmin = 1 OR sub.faculty_id = @facultyId)";
                 using (MySqlCommand cmd = new MySqlCommand(sql, conn))
                 {
                     cmd.Parameters.AddWithValue("@prelim", prelim);
@@ -82,12 +99,24 @@ namespace FacultySync.Pages.Grades
                     cmd.Parameters.AddWithValue("@final", finalGrade);
                     cmd.Parameters.AddWithValue("@remarks", remarks);
                     cmd.Parameters.AddWithValue("@id", gradeId);
+                    cmd.Parameters.AddWithValue("@isAdmin", UserRole == "Admin" ? 1 : 0);
+                    cmd.Parameters.AddWithValue("@facultyId", GetCurrentUserId());
                     cmd.ExecuteNonQuery();
                 }
             }
 
             TempData["SuccessMessage"] = "Grade updated successfully.";
             return RedirectToPage("/Grades");
+        }
+
+        private bool CanManageGrades()
+        {
+            return UserRole == "Admin" || UserRole == "Faculty";
+        }
+
+        private int GetCurrentUserId()
+        {
+            return int.TryParse(HttpContext.Session.GetString("UserId"), out int userId) ? userId : 0;
         }
     }
 }

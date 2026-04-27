@@ -20,6 +20,9 @@ namespace FacultySync.Pages
             if (string.IsNullOrEmpty(HttpContext.Session.GetString("UserName")))
                 return RedirectToPage("/Login");
 
+            if (!IsAdmin())
+                return RedirectToPage("/Dashboard");
+
             SuccessMessage = TempData["SuccessMessage"]?.ToString() ?? "";
             LoadData();
             return Page();
@@ -29,6 +32,9 @@ namespace FacultySync.Pages
         {
             if (string.IsNullOrEmpty(HttpContext.Session.GetString("UserName")))
                 return RedirectToPage("/Login");
+
+            if (!IsAdmin())
+                return RedirectToPage("/Dashboard");
 
             if (string.IsNullOrEmpty(subjectCode) || string.IsNullOrEmpty(subjectName))
             {
@@ -59,6 +65,9 @@ namespace FacultySync.Pages
         {
             if (string.IsNullOrEmpty(HttpContext.Session.GetString("UserName")))
                 return RedirectToPage("/Login");
+
+            if (!IsAdmin())
+                return RedirectToPage("/Dashboard");
 
             string connString = _config.GetConnectionString("DefaultConnection")!;
             using (MySqlConnection conn = new MySqlConnection(connString))
@@ -91,32 +100,35 @@ namespace FacultySync.Pages
                     ORDER BY s.subject_code";
 
                 using (MySqlCommand cmd = new MySqlCommand(sql, conn))
+                using (var reader = cmd.ExecuteReader())
                 {
-                    using (var reader = cmd.ExecuteReader())
+                    while (reader.Read())
                     {
-                        while (reader.Read())
+                        SubjectList.Add(new Subject
                         {
-                            SubjectList.Add(new Subject
-                            {
-                                SubjectId = reader.GetInt32(0),
-                                SubjectCode = reader.GetString(1),
-                                SubjectName = reader.GetString(2),
-                                FacultyName = reader.GetString(3)
-                            });
-                        }
+                            SubjectId = reader.GetInt32(0),
+                            SubjectCode = reader.GetString(1),
+                            SubjectName = reader.GetString(2),
+                            FacultyName = reader.GetString(3)
+                        });
                     }
                 }
 
                 string facultySql = "SELECT user_id, full_name FROM users WHERE role = 'Faculty' ORDER BY full_name";
                 using (MySqlCommand cmd = new MySqlCommand(facultySql, conn))
+                using (var reader = cmd.ExecuteReader())
                 {
-                    using (var reader = cmd.ExecuteReader())
+                    while (reader.Read())
                     {
-                        while (reader.Read())
-                            FacultyOptions.Add(reader.GetInt32(0), reader.GetString(1));
+                        FacultyOptions.Add(reader.GetInt32(0), reader.GetString(1));
                     }
                 }
             }
+        }
+
+        private bool IsAdmin()
+        {
+            return (HttpContext.Session.GetString("UserRole") ?? "") == "Admin";
         }
     }
 }

@@ -15,6 +15,8 @@ namespace FacultySync.Pages.Students
         {
             if (string.IsNullOrEmpty(HttpContext.Session.GetString("UserName")))
                 return RedirectToPage("/Login");
+            if (!IsAdmin())
+                return RedirectToPage("/Dashboard");
             return Page();
         }
 
@@ -23,6 +25,9 @@ namespace FacultySync.Pages.Students
         {
             if (string.IsNullOrEmpty(HttpContext.Session.GetString("UserName")))
                 return RedirectToPage("/Login");
+
+            if (!IsAdmin())
+                return RedirectToPage("/Dashboard");
 
             if (string.IsNullOrEmpty(studentNumber) || string.IsNullOrEmpty(fullName))
             {
@@ -63,6 +68,11 @@ namespace FacultySync.Pages.Students
 
             TempData["SuccessMessage"] = "Student added successfully.";
             return RedirectToPage("/Students");
+        }
+
+        private bool IsAdmin()
+        {
+            return (HttpContext.Session.GetString("UserRole") ?? "") == "Admin";
         }
     }
 }

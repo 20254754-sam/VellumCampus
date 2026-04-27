@@ -1,9 +1,10 @@
 @using Microsoft.AspNetCore.Http
 
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
     <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>FacultySync</title>
     <link rel="stylesheet" href="~/css/site.css" />
 </head>
@@ -11,21 +12,203 @@
 
     @{
         var userName = Context.Session.GetString("UserName") ?? "";
+        var userRole = Context.Session.GetString("UserRole") ?? "";
+        var path = Context.Request.Path.Value ?? "";
+        var userInitial = string.IsNullOrWhiteSpace(userName) ? "U" : userName.Substring(0, 1).ToUpper();
+        var isAdmin = userRole == "Admin";
+        var isFaculty = userRole == "Faculty";
     }
 
     @if (!string.IsNullOrEmpty(userName))
     {
-        <nav>
-            <a href="/Students">Students</a>
-            <a href="/Grades">Grades</a>
-            <a href="/AttendancePage">Attendance</a>
-            <a href="/Logout">Logout</a>
-        </nav>
+        <header class="navbar">
+            <div class="navbar-topline">
+                <a class="navbar-brand nav-brand" href="/Dashboard">
+                    <span class="brand-icon">FS</span>
+                    <span>FacultySync</span>
+                </a>
+
+                <div class="navbar-role-chip">@(isAdmin ? "Admin Console" : isFaculty ? "Faculty Workspace" : "Student Portal")</div>
+
+                <button type="button" class="nav-toggle" aria-label="Toggle navigation" aria-expanded="false" onclick="toggleMobileNav(this)">
+                    <span></span>
+                    <span></span>
+                    <span></span>
+                </button>
+            </div>
+
+            <div class="navbar-main">
+                <nav class="navbar-links nav-links" id="mainNavLinks">
+                    <a href="/Dashboard" class="@(path == "/Dashboard" ? "active" : "")">Dashboard</a>
+
+                    @if (isAdmin)
+                    {
+                        <a href="/Register" class="@(path == "/Register" ? "active" : "")">Accounts</a>
+                        <a href="/Students" class="@(path == "/Students" || path.StartsWith("/Students/") ? "active" : "")">Students</a>
+                        <a href="/Grades" class="@(path == "/Grades" || path.StartsWith("/Grades/") ? "active" : "")">Grades</a>
+                        <a href="/AttendancePage" class="@(path == "/AttendancePage" ? "active" : "")">Attendance</a>
+                        <a href="/Subjects" class="@(path == "/Subjects" ? "active" : "")">Subjects</a>
+                        <a href="/Reports" class="@(path == "/Reports" ? "active" : "")">Reports</a>
+                    }
+                    else if (isFaculty)
+                    {
+                        <a href="/Students" class="@(path == "/Students" || path.StartsWith("/Students/") ? "active" : "")">Students</a>
+                        <a href="/Grades" class="@(path == "/Grades" || path.StartsWith("/Grades/") ? "active" : "")">Grades</a>
+                        <a href="/Reports" class="@(path == "/Reports" ? "active" : "")">Reports</a>
+                    }
+                </nav>
+
+                <div class="navbar-user">
+                <div class="user-avatar">@userInitial</div>
+                <div>
+                    <div class="navbar-user-name">@userName</div>
+                    <div class="navbar-user-role">@userRole</div>
+                </div>
+                <a href="/Logout" class="btn btn-secondary btn-sm">Logout</a>
+                </div>
+            </div>
+        </header>
     }
 
-    <div>
+    <main>
         @RenderBody()
+    </main>
+
+    <div id="confirmModal" class="confirm-modal" aria-hidden="true">
+        <div class="confirm-modal-backdrop" data-confirm-close="true"></div>
+        <div class="confirm-modal-panel" role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle">
+            <div class="confirm-modal-header">
+                <h2 id="confirmModalTitle">Please Confirm</h2>
+            </div>
+            <p id="confirmModalMessage" class="confirm-modal-message"></p>
+            <div class="confirm-modal-actions">
+                <button type="button" id="confirmModalCancel" class="btn btn-secondary">Cancel</button>
+                <button type="button" id="confirmModalOk" class="btn btn-danger">Confirm</button>
+            </div>
+        </div>
     </div>
 
+    <script>
+        function toggleMobileNav(button) {
+            var nav = document.getElementById("mainNavLinks");
+            if (!nav) return;
+            var isOpen = nav.classList.toggle("nav-links-open");
+            button.setAttribute("aria-expanded", isOpen ? "true" : "false");
+        }
+
+        (function () {
+            var modal = document.getElementById("confirmModal");
+            var title = document.getElementById("confirmModalTitle");
+            var message = document.getElementById("confirmModalMessage");
+            var confirmButton = document.getElementById("confirmModalOk");
+            var cancelButton = document.getElementById("confirmModalCancel");
+            var pendingAction = null;
+            var lastTrigger = null;
+            var scrollKey = "facultysync:scroll:" + window.location.pathname;
+
+            function restoreScroll() {
+                var savedScroll = sessionStorage.getItem(scrollKey);
+                if (!savedScroll) return;
+                sessionStorage.removeItem(scrollKey);
+                window.requestAnimationFrame(function () {
+                    window.scrollTo(0, parseInt(savedScroll, 10) || 0);
+                });
+            }
+
+            function saveScroll() {
+                sessionStorage.setItem(scrollKey, String(window.scrollY || window.pageYOffset || 0));
+            }
+
+            function openModal(trigger, action) {
+                pendingAction = action;
+                lastTrigger = trigger;
+                title.textContent = trigger.getAttribute("data-confirm-title") || "Please Confirm";
+                message.textContent = trigger.getAttribute("data-confirm") || "Are you sure you want to continue?";
+                modal.classList.add("is-open");
+                modal.setAttribute("aria-hidden", "false");
+                document.body.classList.add("modal-open");
+                confirmButton.focus();
+            }
+
+            function closeModal() {
+                pendingAction = null;
+                modal.classList.remove("is-open");
+                modal.setAttribute("aria-hidden", "true");
+                document.body.classList.remove("modal-open");
+                if (lastTrigger) {
+                    lastTrigger.focus();
+                }
+            }
+
+            document.addEventListener("click", function (event) {
+                var trigger = event.target.closest("[data-confirm]");
+                if (trigger) {
+                    event.preventDefault();
+                    var form = trigger.closest("form");
+                    openModal(trigger, function () {
+                        saveScroll();
+                        if (form) {
+                            if (typeof form.requestSubmit === "function") {
+                                form.requestSubmit();
+                            } else {
+                                form.submit();
+                            }
+                        }
+                    });
+                    return;
+                }
+
+                var link = event.target.closest("a[href]");
+                if (link) {
+                    var href = link.getAttribute("href");
+                    var target = link.getAttribute("target");
+                    var isModifiedClick = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0;
+                    var isHashOnly = href && href.startsWith("#");
+                    var isJavascript = href && href.toLowerCase().startsWith("javascript:");
+                    var isExternalTarget = target && target !== "_self";
+
+                    if (!isModifiedClick && !isHashOnly && !isJavascript && !isExternalTarget) {
+                        saveScroll();
+                    }
+                }
+
+                var preserveLink = event.target.closest("[data-preserve-scroll-link='true']");
+                if (preserveLink) {
+                    saveScroll();
+                }
+
+                if (event.target.matches("[data-confirm-close='true']")) {
+                    closeModal();
+                }
+            });
+
+            document.addEventListener("submit", function (event) {
+                var form = event.target;
+                if (!(form instanceof HTMLFormElement)) return;
+                if (form.hasAttribute("data-preserve-scroll")) {
+                    saveScroll();
+                }
+            });
+
+            confirmButton.addEventListener("click", function () {
+                var action = pendingAction;
+                closeModal();
+                if (action) {
+                    action();
+                }
+            });
+
+            cancelButton.addEventListener("click", closeModal);
+
+            document.addEventListener("keydown", function (event) {
+                if (!modal.classList.contains("is-open")) return;
+                if (event.key === "Escape") {
+                    closeModal();
+                }
+            });
+
+            restoreScroll();
+        })();
+    </script>
 </body>
-</html> 
+</html>

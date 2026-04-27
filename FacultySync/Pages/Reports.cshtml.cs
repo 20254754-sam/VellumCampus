@@ -24,39 +24,114 @@ namespace FacultySync.Pages
         public int HighAbsenceCount { get; set; }
         public List<Grade> GradeReport { get; set; } = new List<Grade>();
         public List<AbsenceSummaryItem> AbsenceSummary { get; set; } = new List<AbsenceSummaryItem>();
+        public string UserRole { get; set; } = "";
+        public Dictionary<int, string> SubjectOptions { get; set; } = new Dictionary<int, string>();
+        public List<string> SectionOptions { get; set; } = new List<string>();
+        public int SelectedSubjectId { get; set; }
+        public string SelectedSection { get; set; } = "";
 
-        public IActionResult OnGet()
+        public IActionResult OnGet(int? subjectId, string? section)
         {
             if (string.IsNullOrEmpty(HttpContext.Session.GetString("UserName")))
                 return RedirectToPage("/Login");
+
+            UserRole = HttpContext.Session.GetString("UserRole") ?? "";
+            if (!CanViewReports())
+                return RedirectToPage("/Dashboard");
 
             string connString = _config.GetConnectionString("DefaultConnection")!;
             using (MySqlConnection conn = new MySqlConnection(connString))
             {
                 conn.Open();
+                EnsureSubjectStudentTable(conn);
+                int isAdmin = UserRole == "Admin" ? 1 : 0;
+                int facultyId = GetCurrentUserId();
 
-                string passedSql = "SELECT COUNT(*) FROM grades WHERE remarks = 'Passed'";
+                LoadSubjectOptions(conn);
+                if (SubjectOptions.Count == 0)
+                {
+                    return Page();
+                }
+
+                SelectedSubjectId = ResolveSelectedSubjectId(subjectId);
+                LoadSectionOptions(conn, SelectedSubjectId);
+                SelectedSection = ResolveSelectedSection(section);
+
+                string passedSql = @"
+                    SELECT COUNT(*)
+                    FROM grades g
+                    JOIN students s ON g.student_id = s.student_id
+                    JOIN subjects sub ON g.subject_id = sub.subject_id
+                    WHERE g.remarks = 'Passed'
+                      AND g.subject_id = @subjectId
+                      AND (@section = '' OR s.section = @section)
+                      AND (@isAdmin = 1 OR sub.faculty_id = @facultyId)";
                 using (MySqlCommand cmd = new MySqlCommand(passedSql, conn))
+                {
+                    cmd.Parameters.AddWithValue("@isAdmin", isAdmin);
+                    cmd.Parameters.AddWithValue("@facultyId", facultyId);
+                    cmd.Parameters.AddWithValue("@subjectId", SelectedSubjectId);
+                    cmd.Parameters.AddWithValue("@section", SelectedSection);
                     PassedCount = Convert.ToInt32(cmd.ExecuteScalar());
+                }
 
-                string failedSql = "SELECT COUNT(*) FROM grades WHERE remarks = 'Failed'";
+                string failedSql = @"
+                    SELECT COUNT(*)
+                    FROM grades g
+                    JOIN students s ON g.student_id = s.student_id
+                    JOIN subjects sub ON g.subject_id = sub.subject_id
+                    WHERE g.remarks = 'Failed'
+                      AND g.subject_id = @subjectId
+                      AND (@section = '' OR s.section = @section)
+                      AND (@isAdmin = 1 OR sub.faculty_id = @facultyId)";
                 using (MySqlCommand cmd = new MySqlCommand(failedSql, conn))
+                {
+                    cmd.Parameters.AddWithValue("@isAdmin", isAdmin);
+                    cmd.Parameters.AddWithValue("@facultyId", facultyId);
+                    cmd.Parameters.AddWithValue("@subjectId", SelectedSubjectId);
+                    cmd.Parameters.AddWithValue("@section", SelectedSection);
                     FailedCount = Convert.ToInt32(cmd.ExecuteScalar());
+                }
 
-                string avgSql = "SELECT COALESCE(AVG(final_grade), 0) FROM grades WHERE final_grade > 0";
+                string avgSql = @"
+                    SELECT COALESCE(AVG(g.final_grade), 0)
+                    FROM grades g
+                    JOIN students s ON g.student_id = s.student_id
+                    JOIN subjects sub ON g.subject_id = sub.subject_id
+                    WHERE g.final_grade > 0
+                      AND g.subject_id = @subjectId
+                      AND (@section = '' OR s.section = @section)
+                      AND (@isAdmin = 1 OR sub.faculty_id = @facultyId)";
                 using (MySqlCommand cmd = new MySqlCommand(avgSql, conn))
+                {
+                    cmd.Parameters.AddWithValue("@isAdmin", isAdmin);
+                    cmd.Parameters.AddWithValue("@facultyId", facultyId);
+                    cmd.Parameters.AddWithValue("@subjectId", SelectedSubjectId);
+                    cmd.Parameters.AddWithValue("@section", SelectedSection);
                     ClassAverage = Convert.ToDecimal(cmd.ExecuteScalar());
+                }
 
                 string highAbsSql = @"
                     SELECT COUNT(*) FROM (
-                        SELECT student_id, subject_id
-                        FROM attendance
-                        WHERE status = 'Absent'
-                        GROUP BY student_id, subject_id
+                        SELECT a.student_id, a.subject_id
+                        FROM attendance a
+                        JOIN students s ON a.student_id = s.student_id
+                        JOIN subjects sub ON a.subject_id = sub.subject_id
+                        WHERE a.status = 'Absent'
+                          AND a.subject_id = @subjectId
+                          AND (@section = '' OR s.section = @section)
+                          AND (@isAdmin = 1 OR sub.faculty_id = @facultyId)
+                        GROUP BY a.student_id, a.subject_id
                         HAVING COUNT(*) >= 3
                     ) as at_risk";
                 using (MySqlCommand cmd = new MySqlCommand(highAbsSql, conn))
+                {
+                    cmd.Parameters.AddWithValue("@isAdmin", isAdmin);
+                    cmd.Parameters.AddWithValue("@facultyId", facultyId);
+                    cmd.Parameters.AddWithValue("@subjectId", SelectedSubjectId);
+                    cmd.Parameters.AddWithValue("@section", SelectedSection);
                     HighAbsenceCount = Convert.ToInt32(cmd.ExecuteScalar());
+                }
 
                 string gradeSql = @"
                     SELECT g.grade_id, g.student_id, s.student_number, s.full_name,
@@ -65,10 +140,18 @@ namespace FacultySync.Pages
                     FROM grades g
                     JOIN students s ON g.student_id = s.student_id
                     JOIN subjects sub ON g.subject_id = sub.subject_id
+                    WHERE g.subject_id = @subjectId
+                      AND (@section = '' OR s.section = @section)
+                      AND (@isAdmin = 1 OR sub.faculty_id = @facultyId)
                     ORDER BY s.full_name, sub.subject_code";
 
                 using (MySqlCommand cmd = new MySqlCommand(gradeSql, conn))
                 {
+                    cmd.Parameters.AddWithValue("@isAdmin", isAdmin);
+                    cmd.Parameters.AddWithValue("@facultyId", facultyId);
+                    cmd.Parameters.AddWithValue("@subjectId", SelectedSubjectId);
+                    cmd.Parameters.AddWithValue("@section", SelectedSection);
+
                     using (var reader = cmd.ExecuteReader())
                     {
                         while (reader.Read())
@@ -99,12 +182,20 @@ namespace FacultySync.Pages
                     JOIN students s ON a.student_id = s.student_id
                     JOIN subjects sub ON a.subject_id = sub.subject_id
                     WHERE a.status = 'Absent'
+                      AND a.subject_id = @subjectId
+                      AND (@section = '' OR s.section = @section)
+                      AND (@isAdmin = 1 OR sub.faculty_id = @facultyId)
                     GROUP BY s.student_id, s.student_number, s.full_name, sub.subject_id, sub.subject_name
                     HAVING COUNT(*) >= 3
                     ORDER BY absence_count DESC";
 
                 using (MySqlCommand cmd = new MySqlCommand(absSql, conn))
                 {
+                    cmd.Parameters.AddWithValue("@isAdmin", isAdmin);
+                    cmd.Parameters.AddWithValue("@facultyId", facultyId);
+                    cmd.Parameters.AddWithValue("@subjectId", SelectedSubjectId);
+                    cmd.Parameters.AddWithValue("@section", SelectedSection);
+
                     using (var reader = cmd.ExecuteReader())
                     {
                         while (reader.Read())
@@ -122,6 +213,124 @@ namespace FacultySync.Pages
             }
 
             return Page();
+        }
+
+        private bool CanViewReports()
+        {
+            return UserRole == "Admin" || UserRole == "Faculty";
+        }
+
+        private void LoadSubjectOptions(MySqlConnection conn)
+        {
+            SubjectOptions.Clear();
+            string sql = UserRole == "Admin"
+                ? "SELECT subject_id, subject_code, subject_name FROM subjects ORDER BY subject_code"
+                : "SELECT subject_id, subject_code, subject_name FROM subjects WHERE faculty_id = @facultyId ORDER BY subject_code";
+
+            using (MySqlCommand cmd = new MySqlCommand(sql, conn))
+            {
+                if (UserRole != "Admin")
+                {
+                    cmd.Parameters.AddWithValue("@facultyId", GetCurrentUserId());
+                }
+
+                using (var reader = cmd.ExecuteReader())
+                {
+                    while (reader.Read())
+                    {
+                        SubjectOptions.Add(reader.GetInt32(0), $"{reader.GetString(1)} - {reader.GetString(2)}");
+                    }
+                }
+            }
+        }
+
+        private void LoadSectionOptions(MySqlConnection conn, int subjectId)
+        {
+            SectionOptions.Clear();
+            string sql = @"
+                SELECT DISTINCT s.section
+                FROM subject_students ss
+                JOIN students s ON ss.student_id = s.student_id
+                WHERE ss.subject_id = @subjectId
+                  AND ss.is_active = 1
+                  AND s.section IS NOT NULL
+                  AND TRIM(s.section) <> ''
+                ORDER BY s.section";
+            using (MySqlCommand cmd = new MySqlCommand(sql, conn))
+            {
+                cmd.Parameters.AddWithValue("@subjectId", subjectId);
+                using (var reader = cmd.ExecuteReader())
+                {
+                    while (reader.Read())
+                    {
+                        SectionOptions.Add(reader.GetString(0));
+                    }
+                }
+            }
+        }
+
+        private int ResolveSelectedSubjectId(int? requestedSubjectId)
+        {
+            if (requestedSubjectId.HasValue && SubjectOptions.ContainsKey(requestedSubjectId.Value))
+            {
+                return requestedSubjectId.Value;
+            }
+
+            return SubjectOptions.Keys.First();
+        }
+
+        private string ResolveSelectedSection(string? requestedSection)
+        {
+            if (!string.IsNullOrWhiteSpace(requestedSection) &&
+                SectionOptions.Any(s => string.Equals(s, requestedSection, StringComparison.OrdinalIgnoreCase)))
+            {
+                return SectionOptions.First(s => string.Equals(s, requestedSection, StringComparison.OrdinalIgnoreCase));
+            }
+
+            return SectionOptions.FirstOrDefault() ?? "";
+        }
+
+        private void EnsureSubjectStudentTable(MySqlConnection conn)
+        {
+            string createSql = @"
+                CREATE TABLE IF NOT EXISTS subject_students (
+                    subject_student_id INT PRIMARY KEY AUTO_INCREMENT,
+                    subject_id INT NOT NULL,
+                    student_id INT NOT NULL,
+                    is_active TINYINT(1) NOT NULL DEFAULT 1,
+                    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE KEY uk_subject_student (subject_id, student_id),
+                    CONSTRAINT fk_subject_students_subject FOREIGN KEY (subject_id) REFERENCES subjects(subject_id),
+                    CONSTRAINT fk_subject_students_student FOREIGN KEY (student_id) REFERENCES students(student_id)
+                )";
+            using (MySqlCommand createCmd = new MySqlCommand(createSql, conn))
+            {
+                createCmd.ExecuteNonQuery();
+            }
+
+            string seedSql = @"
+                INSERT INTO subject_students (subject_id, student_id, is_active)
+                SELECT roster.subject_id, roster.student_id, 1
+                FROM (
+                    SELECT DISTINCT subject_id, student_id
+                    FROM grades
+                    UNION
+                    SELECT DISTINCT subject_id, student_id
+                    FROM attendance
+                ) roster
+                LEFT JOIN subject_students ss
+                    ON ss.subject_id = roster.subject_id
+                   AND ss.student_id = roster.student_id
+                WHERE ss.subject_student_id IS NULL";
+            using (MySqlCommand seedCmd = new MySqlCommand(seedSql, conn))
+            {
+                seedCmd.ExecuteNonQuery();
+            }
+        }
+
+        private int GetCurrentUserId()
+        {
+            return int.TryParse(HttpContext.Session.GetString("UserId"), out int userId) ? userId : 0;
         }
     }
 }

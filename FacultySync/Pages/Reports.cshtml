@@ -10,35 +10,74 @@
         <p>View academic performance summaries and attendance reports.</p>
     </div>
 
-    <!-- Summary Stats -->
-    <div class="stats-grid" style="margin-bottom: 2rem;">
-        <div class="stat-card">
-            <div class="stat-icon">✅</div>
+    @if (Model.SubjectOptions.Count > 0)
+    {
+        <div class="glass-card compact-filter-card" style="margin-bottom: 1.25rem;">
+            <form method="get" class="grade-filter-grid" data-preserve-scroll="true">
+                <div class="form-group compact-form-group" style="margin: 0;">
+                    <label>Subject</label>
+                    <select name="subjectId" class="form-control compact-select" onchange="this.form.submit()">
+                        @foreach (var subject in Model.SubjectOptions)
+                        {
+                            <option value="@subject.Key" selected="@(Model.SelectedSubjectId == subject.Key ? "selected" : null)">@subject.Value</option>
+                        }
+                    </select>
+                </div>
+                <div class="form-group compact-form-group" style="margin: 0;">
+                    <label>Section</label>
+                    <select name="section" class="form-control compact-select" onchange="this.form.submit()">
+                        @if (Model.SectionOptions.Count == 0)
+                        {
+                            <option value="">All Sections</option>
+                        }
+                        else
+                        {
+                            @foreach (var sectionName in Model.SectionOptions)
+                            {
+                                <option value="@sectionName" selected="@(Model.SelectedSection == sectionName ? "selected" : null)">@sectionName</option>
+                            }
+                        }
+                    </select>
+                </div>
+                <div class="compact-action-cell">
+                    <button type="submit" class="btn btn-primary">View Report</button>
+                </div>
+            </form>
+        </div>
+    }
+
+    <div class="stats-grid compact-stats-grid" style="margin-bottom: 2rem;">
+        <div class="stat-card stat-card-left">
+            <div class="stat-icon stat-icon-label">PASS</div>
             <div class="stat-number">@Model.PassedCount</div>
             <div class="stat-label">Students Passed</div>
         </div>
-        <div class="stat-card">
-            <div class="stat-icon">❌</div>
+        <div class="stat-card stat-card-left">
+            <div class="stat-icon stat-icon-label">FAIL</div>
             <div class="stat-number">@Model.FailedCount</div>
             <div class="stat-label">Students Failed</div>
         </div>
-        <div class="stat-card">
-            <div class="stat-icon">📊</div>
+        <div class="stat-card stat-card-left">
+            <div class="stat-icon stat-icon-label">AVG</div>
             <div class="stat-number">@Model.ClassAverage.ToString("0.00")</div>
             <div class="stat-label">Class Average</div>
         </div>
-        <div class="stat-card">
-            <div class="stat-icon">⚠️</div>
+        <div class="stat-card stat-card-left">
+            <div class="stat-icon stat-icon-label">RISK</div>
             <div class="stat-number">@Model.HighAbsenceCount</div>
             <div class="stat-label">High Absences (3+)</div>
         </div>
     </div>
 
-    <!-- Grade Report Table -->
     <div class="table-wrapper" style="margin-bottom: 1.5rem;">
         <div class="table-header">
-            <h2>Grade Summary Report</h2>
-            <input type="text" id="gradeSearch" class="search-bar" placeholder="Search student..." oninput="filterGrades()" />
+            <div>
+                <h2>Grade Summary Report</h2>
+                <p class="section-caption">Use this view to scan final standing for the selected subject and section.</p>
+            </div>
+            <div class="table-toolbar">
+                <input type="text" id="gradeSearch" class="search-bar" placeholder="Search student..." oninput="filterGrades()" />
+            </div>
         </div>
 
         @if (Model.GradeReport.Count > 0)
@@ -85,16 +124,17 @@
         else
         {
             <div class="empty-state">
-                <div class="empty-icon">📊</div>
-                <p>No grade records found.</p>
+                <p>No grade records found for the selected subject and section.</p>
             </div>
         }
     </div>
 
-    <!-- Attendance Summary -->
     <div class="table-wrapper">
         <div class="table-header">
-            <h2>Attendance Summary — At Risk Students (3+ Absences)</h2>
+            <div>
+                <h2>Attendance Risk Report</h2>
+                <p class="section-caption">Students with repeated absences in the selected subject and section who may need follow-up.</p>
+            </div>
         </div>
 
         @if (Model.AbsenceSummary.Count > 0)
@@ -135,8 +175,7 @@
         else
         {
             <div class="empty-state">
-                <div class="empty-icon">🎉</div>
-                <p>No students with 3 or more absences.</p>
+                <p>No students with 3 or more absences in the selected subject and section.</p>
             </div>
         }
     </div>

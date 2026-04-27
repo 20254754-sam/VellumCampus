@@ -1,6 +1,3 @@
--- FacultySync Database Setup
--- Run this in MySQL Workbench
-
 CREATE DATABASE FacultySyncDB;
 USE FacultySyncDB;
 
@@ -71,18 +68,43 @@ VALUES ('Prof. Samem Inidal', 'sinidal@facultysync.edu', 'faculty123', 'Faculty'
 INSERT INTO users (full_name, email, password_hash, role)
 VALUES ('Prof. Bon Charog', 'bcharog@facultysync.edu', 'faculty123', 'Faculty');
 
+
+
 -- Sample Students
 INSERT INTO students (student_number, full_name, email, course, year_level, section)
 VALUES 
-('2024-0001', 'Juan Dela Cruz', 'juan@student.edu', 'BSIT', 2, 'A'),
-('2024-0002', 'Maria Clara', 'maria@student.edu', 'BSCS', 3, 'B'),
-('2024-0003', 'Jose Rizal', 'jose@student.edu', 'BSIT', 1, 'A'),
-('2024-0004', 'Gabriela Silang', 'gabriela@student.edu', 'BSCS', 2, 'B'),
-('2024-0005', 'Andres Bonifacio', 'andres@student.edu', 'BSIT', 3, 'A');
+('2026-0001', 'Gabriel Abayon', 'gabayon@student.edu', 'BSIT', 1, 'IDA3'),
+('2026-0002', 'Dwayne Seguin', 'dseguin@student.edu', 'BSIT', 1, 'IDA3'),
+('2026-0003', 'Benedick Aguinalde', 'baguinalde@student.edu', 'BSIT', 1, 'IDA3'),
+('2026-0004', 'Kenjeiro Banta', 'kbanta@student.edu', 'BSIT', 1, 'IDA4'),
+('2026-0005', 'Dexter Serape', 'dserape@student.edu', 'BSIT', 1, 'IDA4'),
+('2026-0006', 'Renato Abad', 'rabad@student.edu', 'BSIT', 2, 'IAA6'),
+('2026-0007', 'Martin Ballocanag', 'mballocana@student.edu', 'BSIT', 2, 'IAA6'),
+('2026-0008', 'Arron Villamor', 'avillamor@student.edu', 'BSIT', 2, 'IAA6'),
+('2026-0009', 'Bryant Mercules', 'bmercules@student.edu', 'BSIT', 2, 'IAA5'),
+('2026-0010', 'Junel Cayas', 'jcayas@student.edu', 'BSIT', 2, 'IAA5'),
+('2026-0011', 'John Carl Cimatu', 'jccimatu@student.edu', 'BSIT', 3, 'IOA1'),
+('2026-0012', 'Richard Kungo', 'rkungo@student.edu', 'BSIT', 3, 'IOA1'),
+('2026-0013', 'Branden Edoc', 'bedoc@student.edu', 'BSIT', 3, 'I0A1'),
+('2026-0014', 'Riana Allan', 'rallan@student.edu', 'BSIT', 3, 'IOA2'),
+('2026-0015', 'Maria Isabel Opeña', 'miopena@student.edu', 'BSIT', 3, 'IOA2');
+
+-- Sample Student Users
+INSERT INTO users (full_name, email, password_hash, role)
+VALUES
+('Gabriel Abayon', 'gabayon@student.edu', 'student123', 'Student'),
+('Maria Isabel Opeña', 'miopena@student.edu', 'student456', 'Student');
 
 -- Sample Subjects
 INSERT INTO subjects (subject_code, subject_name, faculty_id)
 VALUES 
 ('DBMWEB1', 'Database Management and Web Systems', 2),
-('PROG101', 'Introduction to Programming', 2),
+('DBMWEB2', 'Database Management and Web Systems', 2),
+('PROGIT1', 'Introduction to Programming 1', 2),
+('PROGIT2', 'Introduction to Programming 2', 3),
+('WEBDEV1', 'Web Development 1', 3),
 ('WEBDEV2', 'Web Development 2', 3);
+
+select * from students;
+select * from users;
+-- drop database FacultySyncDB;

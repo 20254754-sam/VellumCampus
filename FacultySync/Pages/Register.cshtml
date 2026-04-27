@@ -1,4 +1,4 @@
-@page
+﻿@page
 @model FacultySync.Pages.RegisterModel
 @{
     Layout = null;
@@ -17,9 +17,9 @@
 <div class="auth-wrapper">
     <div class="auth-card">
         <div class="auth-logo">
-            <div style="font-size: 3rem; margin-bottom: 0.5rem;">🎓</div>
+                <div style="font-size: 3rem; margin-bottom: 0.5rem;">🧑‍</div>
             <h1>FacultySync</h1>
-            <p>Create your account</p>
+            <p>@(Model.IsAdmin ? "Create a new system account" : "Create your student account")</p>
         </div>
 
         @if (!string.IsNullOrEmpty(Model.ErrorMessage))
@@ -50,19 +50,35 @@
 
             <div class="form-group">
                 <label>Role</label>
-                <select name="role" class="form-control">
-                    <option value="Faculty">Faculty</option>
-                    <option value="Admin">Admin</option>
-                </select>
+                @if (Model.IsAdmin)
+                {
+                    <select name="role" class="form-control">
+                        <option value="Student">Student</option>
+                        <option value="Faculty">Faculty</option>
+                        <option value="Admin">Admin</option>
+                    </select>
+                }
+                else
+                {
+                    <input type="text" class="form-control" value="Student" readonly />
+                    <input type="hidden" name="role" value="Student" />
+                }
             </div>
 
             <button type="submit" class="btn btn-primary" style="width: 100%; justify-content: center; padding: 0.75rem;">
-                Create Account
+                @(Model.IsAdmin ? "Create Account" : "Register as Student")
             </button>
         </form>
 
         <div class="auth-footer">
-            Already have an account? <a href="/Login">Login here</a>
+            @if (Model.IsAdmin)
+            {
+                <text>Return to <a href="/Dashboard">Dashboard</a></text>
+            }
+            else
+            {
+                <text>Already have an account? <a href="/Login">Login here</a></text>
+            }
         </div>
     </div>
 </div>

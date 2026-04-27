@@ -44,12 +44,14 @@ namespace FacultySync.Pages
                     cmd.Parameters.AddWithValue("@email", email);
                     cmd.Parameters.AddWithValue("@password", password);
 
-                    using (var reader = cmd.ExecuteReader())
+                    using (
+                        var reader = cmd.ExecuteReader())
                     {
                         if (reader.Read())
                         {
                             HttpContext.Session.SetString("UserId", reader.GetInt32(0).ToString());
                             HttpContext.Session.SetString("UserName", reader.GetString(1));
+                            HttpContext.Session.SetString("UserEmail", email);
                             HttpContext.Session.SetString("UserRole", reader.GetString(2));
                             return RedirectToPage("/Dashboard");
                         }

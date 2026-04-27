@@ -6,94 +6,414 @@
 
 <div class="page-wrapper">
     <div class="page-header">
-        <h1>Welcome, @Model.UserName 👋</h1>
-        <p>Here is your academic overview for today.</p>
+        <h1>Welcome, @Model.UserName</h1>
+        <p>
+            @if (Model.UserRole == "Student")
+            {
+                <text>Here is your academic progress and attendance summary.</text>
+            }
+            else if (Model.UserRole == "Faculty")
+            {
+                <text>Here are your assigned classes, alerts, and student performance updates.</text>
+            }
+            else
+            {
+                <text>Here is your system-wide academic summary and management overview.</text>
+            }
+        </p>
     </div>
 
-    <!-- Stat Cards -->
-    <div class="stats-grid">
-        <div class="stat-card">
-            <div class="stat-icon">👨‍🎓</div>
-            <div class="stat-number">@Model.TotalStudents</div>
-            <div class="stat-label">Total Students</div>
-        </div>
-        <div class="stat-card">
-            <div class="stat-icon">📚</div>
-            <div class="stat-number">@Model.TotalSubjects</div>
-            <div class="stat-label">Subjects</div>
-        </div>
-        <div class="stat-card">
-            <div class="stat-icon">📋</div>
-            <div class="stat-number">@Model.TodayAttendance</div>
-            <div class="stat-label">Present Today</div>
-        </div>
-        <div class="stat-card">
-            <div class="stat-icon">⚠️</div>
-            <div class="stat-number">@Model.LowGradeCount</div>
-            <div class="stat-label">At Risk Students</div>
-        </div>
-    </div>
-
-    <!-- Quick Actions -->
-    <div class="glass-card" style="margin-bottom: 1.5rem;">
-        <h2 style="font-size: 1rem; font-weight: 600; color: var(--text-mid); margin-bottom: 1rem;">Quick Actions</h2>
-        <div style="display: flex; gap: 0.8rem; flex-wrap: wrap;">
-            <a href="/Students/AddStudent" class="btn btn-primary">+ Add Student</a>
-            <a href="/Grades/AddGrade" class="btn btn-secondary">+ Add Grade</a>
-            <a href="/AttendancePage" class="btn btn-secondary">📋 Take Attendance</a>
-            <a href="/Reports" class="btn btn-secondary">📄 View Reports</a>
-        </div>
-    </div>
-
-    <!-- Recent Students -->
-    <div class="table-wrapper">
-        <div class="table-header">
-            <h2>Recent Students</h2>
-            <a href="/Students" class="btn btn-secondary btn-sm">View All</a>
-        </div>
-        @if (Model.RecentStudents.Count > 0)
+    @if (Model.UserRole == "Student")
+    {
+        @if (!Model.HasLinkedStudentRecord || Model.StudentProfile == null)
         {
-            <table>
-                <thead>
-                    <tr>
-                        <th>Student No.</th>
-                        <th>Name</th>
-                        <th>Course</th>
-                        <th>Year</th>
-                        <th>Section</th>
-                        <th>Status</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var s in Model.RecentStudents)
-                    {
-                        <tr>
-                            <td>@s.StudentNumber</td>
-                            <td>@s.FullName</td>
-                            <td>@s.Course</td>
-                            <td>Year @s.YearLevel</td>
-                            <td>@s.Section</td>
-                            <td>
-                                @if (s.Status == "Active")
-                                {
-                                    <span class="badge badge-success">Active</span>
-                                }
-                                else
-                                {
-                                    <span class="badge badge-warning">@s.Status</span>
-                                }
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
+            <div class="empty-state">
+                <div class="empty-icon">Student</div>
+                <p>Your login works, but this account is not yet linked to a student record. Ask a faculty member or administrator to create a student record with the same email address you used to log in.</p>
+            </div>
         }
         else
         {
-            <div class="empty-state">
-                <div class="empty-icon">👨‍🎓</div>
-                <p>No students yet. <a href="/Students/AddStudent">Add your first student.</a></p>
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-number">@Model.StudentSubjectCount</div>
+                    <div class="stat-label">Enrolled Subjects</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-number">@Model.StudentPresentCount</div>
+                    <div class="stat-label">Present Records</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-number">@Model.StudentAbsentCount</div>
+                    <div class="stat-label">Absent Records</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-number">@Model.StudentAverageGrade.ToString("0.00")</div>
+                    <div class="stat-label">Average Grade</div>
+                </div>
+            </div>
+
+            <div class="glass-card" style="margin-bottom: 1.5rem;">
+                <h2 style="font-size: 1rem; font-weight: 600; color: var(--text-mid); margin-bottom: 1rem;">Student Profile</h2>
+                <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem;">
+                    <div><strong>Student No.</strong><br />@Model.StudentProfile.StudentNumber</div>
+                    <div><strong>Course</strong><br />@Model.StudentProfile.Course</div>
+                    <div><strong>Year Level</strong><br />@Model.StudentProfile.YearLevel</div>
+                    <div><strong>Section</strong><br />@Model.StudentProfile.Section</div>
+                    <div><strong>Status</strong><br />@Model.StudentProfile.Status</div>
+                    <div><strong>Email</strong><br />@Model.StudentProfile.Email</div>
+                </div>
+            </div>
+
+            <div class="glass-card" style="margin-bottom: 1.5rem;">
+                <div class="table-header" style="padding: 0; border: 0; margin-bottom: 1rem;">
+                    <h2>Subject Overview</h2>
+                </div>
+                @if (Model.StudentSubjects.Count > 0)
+                {
+                    <form method="get" style="display:grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.8rem; align-items: end;">
+                        <div class="form-group" style="margin: 0;">
+                            <label>Select Subject</label>
+                            <select name="subjectId" class="form-control">
+                                @foreach (var subject in Model.StudentSubjects)
+                                {
+                                    <option value="@subject.SubjectId" selected="@(subject.SubjectId == Model.SelectedSubjectId)">
+                                        @subject.SubjectCode - @subject.SubjectName
+                                    </option>
+                                }
+                            </select>
+                        </div>
+                        <button type="submit" class="btn btn-primary">View Subject</button>
+                    </form>
+
+                    <div class="stats-grid" style="margin-top: 1.2rem; margin-bottom: 0;">
+                        <div class="stat-card">
+                            <div class="stat-number">@Model.SelectedSubjectPresentCount</div>
+                            <div class="stat-label">Present in @Model.SelectedSubjectName</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-number">@Model.SelectedSubjectAbsentCount</div>
+                            <div class="stat-label">Absent in @Model.SelectedSubjectName</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-number">@Model.SelectedSubjectAverageGrade.ToString("0.00")</div>
+                            <div class="stat-label">Average in @Model.SelectedSubjectName</div>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <div class="empty-state" style="padding: 1rem 0 0;">
+                        <p>No subjects are linked to this account yet.</p>
+                    </div>
+                }
+            </div>
+
+            <div class="table-wrapper">
+                <div class="table-header">
+                    <h2>My Grades</h2>
+                </div>
+                @if (Model.StudentGrades.Count > 0)
+                {
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Subject</th>
+                                <th>Prelim</th>
+                                <th>Midterm</th>
+                                <th>Finals</th>
+                                <th>Final Grade</th>
+                                <th>Remarks</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var grade in Model.StudentGrades)
+                            {
+                                <tr>
+                                    <td>@grade.SubjectCode - @grade.SubjectName</td>
+                                    <td>@grade.Prelim.ToString("0.00")</td>
+                                    <td>@grade.Midterm.ToString("0.00")</td>
+                                    <td>@grade.Finals.ToString("0.00")</td>
+                                    <td><strong>@grade.FinalGrade.ToString("0.00")</strong></td>
+                                    <td>
+                                        @if (grade.Remarks == "Passed")
+                                        {
+                                            <span class="badge badge-success">Passed</span>
+                                        }
+                                        else if (grade.Remarks == "Failed")
+                                        {
+                                            <span class="badge badge-danger">Failed</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge badge-warning">@grade.Remarks</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+                else
+                {
+                    <div class="empty-state">
+                        <p>No grades are available yet for this account.</p>
+                    </div>
+                }
             </div>
         }
-    </div>
+    }
+    else if (Model.UserRole == "Faculty")
+    {
+        <div class="stats-grid compact-stats-grid">
+            <div class="stat-card stat-card-left">
+                <div class="stat-number">@Model.AssignedClassesCount</div>
+                <div class="stat-label">Assigned Classes</div>
+            </div>
+            <div class="stat-card stat-card-left">
+                <div class="stat-number">@Model.FacultyStudentCount</div>
+                <div class="stat-label">Tracked Students</div>
+            </div>
+            <div class="stat-card stat-card-left">
+                <div class="stat-number">@Model.MissingGradeAlerts</div>
+                <div class="stat-label">Missing Grade Alerts</div>
+            </div>
+            <div class="stat-card stat-card-left">
+                <div class="stat-number">@Model.MissingAttendanceAlerts</div>
+                <div class="stat-label">Missing Attendance Alerts</div>
+            </div>
+        </div>
+
+        <div class="dashboard-band" style="margin-bottom: 1.5rem;">
+            <div class="glass-card dashboard-feature-card">
+                <div>
+                    <div class="eyebrow-label">Quick Actions</div>
+                    <h2 class="dashboard-feature-title">Keep today’s class work moving.</h2>
+                    <p class="section-caption">Jump into the pages you’re most likely to update during class.</p>
+                </div>
+                <div class="quick-actions-row">
+                    <a href="/Grades/AddGrade" class="btn btn-primary">Add Grade</a>
+                    <a href="/Students" class="btn btn-secondary">Manage Students</a>
+                    <a href="/Reports" class="btn btn-secondary">View Reports</a>
+                </div>
+            </div>
+        </div>
+
+        <div class="table-wrapper">
+            <div class="table-header">
+                <div>
+                    <h2>My Subjects and Students</h2>
+                    <p class="section-caption">Open a subject to see only the students enrolled in that class.</p>
+                </div>
+                <a href="/Students" class="btn btn-secondary btn-sm">View All</a>
+            </div>
+
+            @if (Model.SubjectSummaries.Count > 0)
+            {
+                <div class="dashboard-subject-stack">
+                    @foreach (var subject in Model.SubjectSummaries)
+                    {
+                        bool isSelected = subject.SubjectId == Model.SelectedSubjectId;
+                        <div class="dashboard-subject-panel">
+                            <a href="/Dashboard?subjectId=@subject.SubjectId" class="dashboard-subject-link" data-preserve-scroll-link="true">
+                                <div>
+                                    <h3>@subject.SubjectCode - @subject.SubjectName</h3>
+                                    <p class="section-caption">Click to view students enrolled in this subject.</p>
+                                </div>
+                                <div class="dashboard-subject-meta">
+                                    <span class="badge badge-info">@subject.StudentCount student(s)</span>
+                                    @if (isSelected)
+                                    {
+                                        <span class="badge badge-success">Opened</span>
+                                    }
+                                </div>
+                            </a>
+
+                            @if (isSelected)
+                            {
+                                <div class="dashboard-subject-body">
+                                    @if (Model.SelectedFacultySubjectStudents.Count > 0)
+                                    {
+                                        <table>
+                                            <thead>
+                                                <tr>
+                                                    <th>Student No.</th>
+                                                    <th>Name</th>
+                                                    <th>Course</th>
+                                                    <th>Year</th>
+                                                    <th>Section</th>
+                                                    <th>Status</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                @foreach (var s in Model.SelectedFacultySubjectStudents)
+                                                {
+                                                    <tr>
+                                                        <td>@s.StudentNumber</td>
+                                                        <td>@s.FullName</td>
+                                                        <td>@s.Course</td>
+                                                        <td>Year @s.YearLevel</td>
+                                                        <td>@s.Section</td>
+                                                        <td>
+                                                            @if (s.Status == "Active")
+                                                            {
+                                                                <span class="badge badge-success">Active</span>
+                                                            }
+                                                            else
+                                                            {
+                                                                <span class="badge badge-warning">@s.Status</span>
+                                                            }
+                                                        </td>
+                                                    </tr>
+                                                }
+                                            </tbody>
+                                        </table>
+                                    }
+                                    else
+                                    {
+                                        <div class="empty-state">
+                                            <p>No students are linked to this subject yet.</p>
+                                        </div>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+            else
+            {
+                <div class="empty-state">
+                    <p>No assigned subjects found.</p>
+                </div>
+            }
+        </div>
+    }
+    else
+    {
+        <div class="stats-grid compact-stats-grid">
+            <div class="stat-card stat-card-left">
+                <div class="stat-number">@Model.TotalStudents</div>
+                <div class="stat-label">Total Students</div>
+            </div>
+            <div class="stat-card stat-card-left">
+                <div class="stat-number">@Model.TotalFaculty</div>
+                <div class="stat-label">Total Faculty</div>
+            </div>
+            <div class="stat-card stat-card-left">
+                <div class="stat-number">@Model.TotalSubjects</div>
+                <div class="stat-label">Total Classes</div>
+            </div>
+            <div class="stat-card stat-card-left">
+                <div class="stat-number">@Model.TodayAttendance</div>
+                <div class="stat-label">Present Today</div>
+            </div>
+        </div>
+
+        <div class="dashboard-band" style="margin-bottom: 1.5rem;">
+            <div class="glass-card dashboard-feature-card">
+                <div>
+                    <div class="eyebrow-label">Quick Actions</div>
+                    <h2 class="dashboard-feature-title">Run the system from one place.</h2>
+                    <p class="section-caption">Create accounts, add students, assign subjects, and open reports without hopping around.</p>
+                </div>
+                <div class="quick-actions-row">
+                    <a href="/Register" class="btn btn-primary">Create Account</a>
+                    <a href="/Students/AddStudent" class="btn btn-secondary">Add Student</a>
+                    <a href="/Subjects" class="btn btn-secondary">Manage Subjects</a>
+                    <a href="/Reports" class="btn btn-secondary">View Reports</a>
+                </div>
+            </div>
+        </div>
+
+        <div class="dashboard-split-grid">
+            <div class="table-wrapper">
+                <div class="table-header">
+                    <div>
+                        <h2>Subject Overview</h2>
+                        <p class="section-caption">How subjects are currently populated across the system.</p>
+                    </div>
+                </div>
+                @if (Model.SubjectSummaries.Count > 0)
+                {
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Subject</th>
+                                <th>Students Linked</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var subject in Model.SubjectSummaries)
+                            {
+                                <tr>
+                                    <td>@subject.SubjectCode - @subject.SubjectName</td>
+                                    <td>@subject.StudentCount</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+                else
+                {
+                    <div class="empty-state">
+                        <p>No subjects found yet.</p>
+                    </div>
+                }
+            </div>
+
+            <div class="table-wrapper">
+                <div class="table-header">
+                    <div>
+                        <h2>Recent Students</h2>
+                        <p class="section-caption">Most recent student records added to the system.</p>
+                    </div>
+                    <a href="/Students" class="btn btn-secondary btn-sm">View All</a>
+                </div>
+                @if (Model.RecentStudents.Count > 0)
+                {
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Student No.</th>
+                                <th>Name</th>
+                                <th>Course</th>
+                                <th>Year</th>
+                                <th>Section</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var s in Model.RecentStudents)
+                            {
+                                <tr>
+                                    <td>@s.StudentNumber</td>
+                                    <td>@s.FullName</td>
+                                    <td>@s.Course</td>
+                                    <td>Year @s.YearLevel</td>
+                                    <td>@s.Section</td>
+                                    <td>
+                                        @if (s.Status == "Active")
+                                        {
+                                            <span class="badge badge-success">Active</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge badge-warning">@s.Status</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+                else
+                {
+                    <div class="empty-state">
+                        <p>No students yet. <a href="/Students/AddStudent">Add your first student.</a></p>
+                    </div>
+                }
+            </div>
+        </div>
+    }
 </div>

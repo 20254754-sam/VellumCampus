@@ -11,16 +11,30 @@ namespace FacultySync.Pages
 
         public string ErrorMessage { get; set; } = "";
         public string SuccessMessage { get; set; } = "";
+        public bool IsAdmin { get; set; }
 
-        public void OnGet() { }
+        public void OnGet()
+        {
+            IsAdmin = (HttpContext.Session.GetString("UserRole") ?? "") == "Admin";
+        }
 
         public IActionResult OnPost(string fullname, string email, string password, string role)
         {
-            // Basic validation
+            IsAdmin = (HttpContext.Session.GetString("UserRole") ?? "") == "Admin";
+
             if (string.IsNullOrEmpty(fullname) || string.IsNullOrEmpty(email) || string.IsNullOrEmpty(password))
             {
                 ErrorMessage = "Please fill in all required fields.";
                 return Page();
+            }
+
+            var allowedRoles = IsAdmin
+                ? new[] { "Student", "Faculty", "Admin" }
+                : new[] { "Student" };
+
+            if (!allowedRoles.Contains(role))
+            {
+                role = "Student";
             }
 
             string connString = _config.GetConnectionString("DefaultConnection")!;
@@ -28,7 +42,6 @@ namespace FacultySync.Pages
             {
                 conn.Open();
 
-                // Check if email already exists
                 string checkSql = "SELECT COUNT(*) FROM users WHERE email = @email";
                 using (MySqlCommand checkCmd = new MySqlCommand(checkSql, conn))
                 {
@@ -41,7 +54,6 @@ namespace FacultySync.Pages
                     }
                 }
 
-                // Insert new user
                 string insertSql = "INSERT INTO users (full_name, email, password_hash, role) VALUES (@name, @email, @password, @role)";
                 using (MySqlCommand cmd = new MySqlCommand(insertSql, conn))
                 {
@@ -51,6 +63,12 @@ namespace FacultySync.Pages
                     cmd.Parameters.AddWithValue("@role", role);
                     cmd.ExecuteNonQuery();
                 }
+            }
+
+            if (IsAdmin)
+            {
+                SuccessMessage = "Account created successfully.";
+                return Page();
             }
 
             return RedirectToPage("/Login");

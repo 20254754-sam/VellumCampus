@@ -24,6 +24,9 @@ namespace FacultySync.Pages.Students
             if (string.IsNullOrEmpty(HttpContext.Session.GetString("UserName")))
                 return RedirectToPage("/Login");
 
+            if (!IsAdmin())
+                return RedirectToPage("/Dashboard");
+
             string connString = _config.GetConnectionString("DefaultConnection")!;
             using (MySqlConnection conn = new MySqlConnection(connString))
             {
@@ -61,6 +64,9 @@ namespace FacultySync.Pages.Students
             if (string.IsNullOrEmpty(HttpContext.Session.GetString("UserName")))
                 return RedirectToPage("/Login");
 
+            if (!IsAdmin())
+                return RedirectToPage("/Dashboard");
+
             if (string.IsNullOrEmpty(studentNumber) || string.IsNullOrEmpty(fullName))
             {
                 ErrorMessage = "Student number and full name are required.";
@@ -89,6 +95,11 @@ namespace FacultySync.Pages.Students
 
             TempData["SuccessMessage"] = "Student updated successfully.";
             return RedirectToPage("/Students");
+        }
+
+        private bool IsAdmin()
+        {
+            return (HttpContext.Session.GetString("UserRole") ?? "") == "Admin";
         }
     }
 }
