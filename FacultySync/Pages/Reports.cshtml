@@ -73,7 +73,7 @@
         <div class="table-header">
             <div>
                 <h2>Grade Summary Report</h2>
-                <p class="section-caption">Use this view to scan final standing for the selected subject and section.</p>
+                <p class="section-caption">Use this view to scan finalized grades for the selected subject and section.</p>
             </div>
             <div class="table-toolbar">
                 <input type="text" id="gradeSearch" class="search-bar" placeholder="Search student..." oninput="filterGrades()" />
@@ -93,6 +93,10 @@
                         <th>Finals</th>
                         <th>Final Grade</th>
                         <th>Remarks</th>
+                        @if (Model.UserRole == "Admin")
+                        {
+                            <th>Actions</th>
+                        }
                     </tr>
                 </thead>
                 <tbody>
@@ -116,6 +120,12 @@
                                     <span class="badge badge-danger">Failed</span>
                                 }
                             </td>
+                            @if (Model.UserRole == "Admin")
+                            {
+                                <td>
+                                    <a href="/Grades/EditGrade?id=@g.GradeId&returnPage=Reports&subjectId=@Model.SelectedSubjectId&section=@Model.SelectedSection" class="btn btn-secondary btn-sm">Edit</a>
+                                </td>
+                            }
                         </tr>
                     }
                 </tbody>
@@ -124,7 +134,7 @@
         else
         {
             <div class="empty-state">
-                <p>No grade records found for the selected subject and section.</p>
+                <p>No finalized grade records found for the selected subject and section.</p>
             </div>
         }
     </div>

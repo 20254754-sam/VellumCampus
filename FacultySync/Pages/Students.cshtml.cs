@@ -24,8 +24,7 @@ namespace FacultySync.Pages
         public List<SubjectAttendanceStatus> AttendanceStatuses { get; set; } = new();
         public List<string> Sections { get; set; } = new();
         public string SelectedSection { get; set; } = "";
-        public List<string> AddStudentSections { get; set; } = new();
-        public string SelectedAddStudentSection { get; set; } = "";
+        public string AssignedSectionForNewStudent { get; set; } = "";
         public DateTime SelectedAttendanceDate { get; set; } = DateTime.Today;
         public int? SelectedStudentIdForAttendance { get; set; }
         public string SelectedStatusForAttendance { get; set; } = "Present";
@@ -56,7 +55,7 @@ namespace FacultySync.Pages
         public bool IsFacultyView => UserRole == "Faculty";
         public SubjectStudentGroup? SelectedSubjectGroup => SubjectGroups.FirstOrDefault(g => g.SubjectId == SelectedSubjectId);
 
-        public IActionResult OnGet(int? subjectId, DateTime? attendanceDate, string? section, string? addSection)
+        public IActionResult OnGet(int? subjectId, DateTime? attendanceDate, string? section)
         {
             if (string.IsNullOrEmpty(HttpContext.Session.GetString("UserName")))
             {
@@ -79,11 +78,14 @@ namespace FacultySync.Pages
                 EnsureSubjectStudentTable(conn);
                 LoadSubjectGroups(conn);
 
-                if (IsFacultyView && subjectId.HasValue && SubjectGroups.Any(g => g.SubjectId == subjectId.Value))
+                if (subjectId.HasValue && SubjectGroups.Any(g => g.SubjectId == subjectId.Value))
                 {
                     SelectedSubjectId = subjectId.Value;
-                    SelectedAttendanceDate = ResolveSelectedAttendanceDate(conn, SelectedSubjectId.Value, attendanceDate);
-                    LoadFacultySubjectDetails(conn, SelectedSubjectId.Value, SelectedAttendanceDate, section, addSection);
+                    if (IsFacultyView)
+                    {
+                        SelectedAttendanceDate = ResolveSelectedAttendanceDate(conn, SelectedSubjectId.Value, attendanceDate);
+                        LoadFacultySubjectDetails(conn, SelectedSubjectId.Value, SelectedAttendanceDate, section);
+                    }
                 }
             }
 
@@ -91,7 +93,7 @@ namespace FacultySync.Pages
             return Page();
         }
 
-        public IActionResult OnPostAddStudentToSubject(int subjectId, int studentId, DateTime? attendanceDate, string? section, string? addSection)
+        public IActionResult OnPostAddStudentToSubject(int subjectId, int studentId, string assignedSection, DateTime? attendanceDate, string? section)
         {
             if (!EnsureFacultySession())
             {
@@ -101,7 +103,13 @@ namespace FacultySync.Pages
             if (studentId == 0)
             {
                 TempData["ErrorMessage"] = "Select a student to add to the subject.";
-                return RedirectToPage(new { subjectId, attendanceDate = ToRouteDate(attendanceDate), section, addSection });
+                return RedirectToPage(new { subjectId, attendanceDate = ToRouteDate(attendanceDate), section });
+            }
+
+            if (string.IsNullOrWhiteSpace(assignedSection))
+            {
+                TempData["ErrorMessage"] = "Enter the section for this subject enrollment.";
+                return RedirectToPage(new { subjectId, attendanceDate = ToRouteDate(attendanceDate), section });
             }
 
             string connString = _config.GetConnectionString("DefaultConnection")!;
@@ -116,36 +124,42 @@ namespace FacultySync.Pages
                 }
 
                 string sql = @"
-                    INSERT INTO subject_students (subject_id, student_id, is_active)
-                    VALUES (@subjectId, @studentId, 1)
-                    ON DUPLICATE KEY UPDATE is_active = 1";
+                    INSERT INTO subject_students (subject_id, student_id, section, is_active)
+                    VALUES (@subjectId, @studentId, @section, 1)
+                    ON DUPLICATE KEY UPDATE section = @section, is_active = 1";
                 using MySqlCommand cmd = new(sql, conn);
                 cmd.Parameters.AddWithValue("@subjectId", subjectId);
                 cmd.Parameters.AddWithValue("@studentId", studentId);
+                cmd.Parameters.AddWithValue("@section", assignedSection.Trim());
                 cmd.ExecuteNonQuery();
             }
 
             TempData["SuccessMessage"] = "Student added to the subject.";
-            return RedirectToPage(new { subjectId, attendanceDate = ToRouteDate(attendanceDate), section, addSection });
+            return RedirectToPage(new { subjectId, attendanceDate = ToRouteDate(attendanceDate), section });
         }
 
-        public IActionResult OnPostSaveAttendance(int subjectId, int studentId, DateTime attendanceDate, string status, string? section, string? addSection)
+        public IActionResult OnPostSaveAttendance(int subjectId, List<int>? studentIds, DateTime attendanceDate, string status, string? section)
         {
             if (!EnsureFacultySession())
             {
                 return RedirectToPage("/Dashboard");
             }
 
-            if (studentId == 0)
+            List<int> selectedStudentIds = (studentIds ?? new List<int>())
+                .Where(id => id > 0)
+                .Distinct()
+                .ToList();
+
+            if (selectedStudentIds.Count == 0)
             {
-                TempData["ErrorMessage"] = "Select a student from this subject.";
-                return RedirectToPage(new { subjectId, attendanceDate = ToRouteDate(attendanceDate), section, addSection });
+                TempData["ErrorMessage"] = "Select at least one enrolled student from this subject.";
+                return RedirectToPage(new { subjectId, attendanceDate = ToRouteDate(attendanceDate), section });
             }
 
             if (!IsAllowedAttendanceStatus(status))
             {
                 TempData["ErrorMessage"] = "Choose a valid attendance status.";
-                return RedirectToPage(new { subjectId, attendanceDate = ToRouteDate(attendanceDate), section, addSection });
+                return RedirectToPage(new { subjectId, attendanceDate = ToRouteDate(attendanceDate), section });
             }
 
             string connString = _config.GetConnectionString("DefaultConnection")!;
@@ -159,20 +173,23 @@ namespace FacultySync.Pages
                     return RedirectToPage("/Dashboard");
                 }
 
-                if (!IsStudentEnrolledInSubject(conn, subjectId, studentId))
+                if (selectedStudentIds.Any(studentId => !IsStudentEnrolledInSubject(conn, subjectId, studentId)))
                 {
                     TempData["ErrorMessage"] = "Only enrolled students can be marked for this subject.";
-                    return RedirectToPage(new { subjectId, attendanceDate = ToRouteDate(attendanceDate), section, addSection });
+                    return RedirectToPage(new { subjectId, attendanceDate = ToRouteDate(attendanceDate), section });
                 }
 
-                UpsertAttendanceRecord(conn, subjectId, studentId, attendanceDate.Date, status);
+                foreach (int studentId in selectedStudentIds)
+                {
+                    UpsertAttendanceRecord(conn, subjectId, studentId, attendanceDate.Date, status);
+                }
             }
 
-            TempData["SuccessMessage"] = "Attendance saved successfully.";
-            return RedirectToPage(new { subjectId, attendanceDate = ToRouteDate(attendanceDate), section, addSection });
+            TempData["SuccessMessage"] = $"Attendance saved for {selectedStudentIds.Count} student(s).";
+            return RedirectToPage(new { subjectId, attendanceDate = ToRouteDate(attendanceDate), section });
         }
 
-        public IActionResult OnPostDropStudentFromSubject(int subjectId, int studentId, DateTime? attendanceDate, string? section, string? addSection)
+        public IActionResult OnPostDropStudentFromSubject(int subjectId, int studentId, DateTime? attendanceDate, string? section)
         {
             if (!EnsureFacultySession())
             {
@@ -202,7 +219,7 @@ namespace FacultySync.Pages
             }
 
             TempData["SuccessMessage"] = "Student dropped from the subject.";
-            return RedirectToPage(new { subjectId, attendanceDate = ToRouteDate(attendanceDate), section, addSection });
+            return RedirectToPage(new { subjectId, attendanceDate = ToRouteDate(attendanceDate), section });
         }
 
         public IActionResult OnPostDelete(int id)
@@ -237,7 +254,7 @@ namespace FacultySync.Pages
 
             string sql = @"
                 SELECT sub.subject_id, sub.subject_code, sub.subject_name,
-                       s.student_id, s.student_number, s.full_name, s.email, s.course, s.year_level, s.section, s.status
+                       s.student_id, s.student_number, s.full_name, s.email, s.course, s.year_level, ss.section, s.status
                 FROM subjects sub
                 LEFT JOIN subject_students ss
                     ON sub.subject_id = ss.subject_id
@@ -284,7 +301,7 @@ namespace FacultySync.Pages
             }
         }
 
-        private void LoadFacultySubjectDetails(MySqlConnection conn, int subjectId, DateTime attendanceDate, string? section, string? addSection)
+        private void LoadFacultySubjectDetails(MySqlConnection conn, int subjectId, DateTime attendanceDate, string? section)
         {
             SubjectStudentGroup? group = SubjectGroups.FirstOrDefault(g => g.SubjectId == subjectId);
             if (group == null)
@@ -308,32 +325,10 @@ namespace FacultySync.Pages
 
             group.AttendanceDates = LoadAttendanceDates(conn, subjectId);
             group.SelectedAttendanceDate = attendanceDate.Date;
-            group.AddStudentSections = LoadAllStudentSections(conn);
-            group.SelectedAddStudentSection = ResolveAddStudentSection(group, addSection);
-            group.AvailableStudentsToAdd = LoadAvailableStudents(conn, subjectId, group.SelectedAddStudentSection);
+            group.AssignedSectionForNewStudent = string.IsNullOrWhiteSpace(group.SelectedSection) ? "" : group.SelectedSection;
+            group.AvailableStudentsToAdd = LoadAvailableStudents(conn, subjectId);
             group.AttendanceStatuses = LoadAttendanceStatuses(conn, subjectId, attendanceDate.Date, group.SelectedSection);
             group.SelectedStatusForAttendance = "Present";
-        }
-
-        private List<string> LoadAllStudentSections(MySqlConnection conn)
-        {
-            List<string> sections = new();
-            string sql = @"
-                SELECT DISTINCT section
-                FROM students
-                WHERE status = 'Active'
-                  AND section IS NOT NULL
-                  AND TRIM(section) <> ''
-                ORDER BY section";
-
-            using MySqlCommand cmd = new(sql, conn);
-            using var reader = cmd.ExecuteReader();
-            while (reader.Read())
-            {
-                sections.Add(reader.GetString(0));
-            }
-
-            return sections;
         }
 
         private List<DateTime> LoadAttendanceDates(MySqlConnection conn, int subjectId)
@@ -357,14 +352,13 @@ namespace FacultySync.Pages
             return dates;
         }
 
-        private List<Student> LoadAvailableStudents(MySqlConnection conn, int subjectId, string? section)
+        private List<Student> LoadAvailableStudents(MySqlConnection conn, int subjectId)
         {
             List<Student> students = new();
             string sql = @"
-                SELECT s.student_id, s.student_number, s.full_name, s.email, s.course, s.year_level, s.section, s.status
+                SELECT s.student_id, s.student_number, s.full_name, s.email, s.course, s.year_level, s.status
                 FROM students s
                 WHERE s.status = 'Active'
-                  AND (@section = '' OR s.section = @section)
                   AND NOT EXISTS (
                       SELECT 1
                       FROM subject_students ss
@@ -376,7 +370,6 @@ namespace FacultySync.Pages
 
             using MySqlCommand cmd = new(sql, conn);
             cmd.Parameters.AddWithValue("@subjectId", subjectId);
-            cmd.Parameters.AddWithValue("@section", section ?? "");
 
             using var reader = cmd.ExecuteReader();
             while (reader.Read())
@@ -389,8 +382,7 @@ namespace FacultySync.Pages
                     Email = reader.IsDBNull(3) ? "" : reader.GetString(3),
                     Course = reader.IsDBNull(4) ? "" : reader.GetString(4),
                     YearLevel = reader.IsDBNull(5) ? 1 : reader.GetInt32(5),
-                    Section = reader.IsDBNull(6) ? "" : reader.GetString(6),
-                    Status = reader.IsDBNull(7) ? "Active" : reader.GetString(7)
+                    Status = reader.IsDBNull(6) ? "Active" : reader.GetString(6)
                 });
             }
 
@@ -411,7 +403,7 @@ namespace FacultySync.Pages
                    AND a.attendance_date = @attendanceDate
                 WHERE ss.subject_id = @subjectId
                   AND ss.is_active = 1
-                  AND (@section = '' OR s.section = @section)
+                  AND (@section = '' OR ss.section = @section)
                 ORDER BY s.full_name";
 
             using MySqlCommand cmd = new(sql, conn);
@@ -464,6 +456,7 @@ namespace FacultySync.Pages
                     subject_student_id INT PRIMARY KEY AUTO_INCREMENT,
                     subject_id INT NOT NULL,
                     student_id INT NOT NULL,
+                    section VARCHAR(50) NOT NULL DEFAULT '',
                     is_active TINYINT(1) NOT NULL DEFAULT 1,
                     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
                     UNIQUE KEY uk_subject_student (subject_id, student_id),
@@ -475,22 +468,84 @@ namespace FacultySync.Pages
                 createCmd.ExecuteNonQuery();
             }
 
-            string seedSql = @"
-                INSERT INTO subject_students (subject_id, student_id, is_active)
-                SELECT roster.subject_id, roster.student_id, 1
-                FROM (
-                    SELECT DISTINCT subject_id, student_id
-                    FROM grades
-                    UNION
-                    SELECT DISTINCT subject_id, student_id
-                    FROM attendance
-                ) roster
-                LEFT JOIN subject_students ss
-                    ON ss.subject_id = roster.subject_id
-                   AND ss.student_id = roster.student_id
-                WHERE ss.subject_student_id IS NULL";
-            using MySqlCommand seedCmd = new(seedSql, conn);
-            seedCmd.ExecuteNonQuery();
+            string addSectionColumnSql = @"
+                SELECT COUNT(*)
+                FROM INFORMATION_SCHEMA.COLUMNS
+                WHERE TABLE_SCHEMA = DATABASE()
+                  AND TABLE_NAME = 'subject_students'
+                  AND COLUMN_NAME = 'section'";
+            bool hasSectionColumn;
+            using (MySqlCommand checkCmd = new(addSectionColumnSql, conn))
+            {
+                hasSectionColumn = Convert.ToInt32(checkCmd.ExecuteScalar()) > 0;
+            }
+
+            if (!hasSectionColumn)
+            {
+                using MySqlCommand alterCmd = new("ALTER TABLE subject_students ADD COLUMN section VARCHAR(50) NOT NULL DEFAULT '' AFTER student_id", conn);
+                alterCmd.ExecuteNonQuery();
+            }
+
+            string studentSectionExistsSql = @"
+                SELECT COUNT(*)
+                FROM INFORMATION_SCHEMA.COLUMNS
+                WHERE TABLE_SCHEMA = DATABASE()
+                  AND TABLE_NAME = 'students'
+                  AND COLUMN_NAME = 'section'";
+            bool hasLegacyStudentSection;
+            using (MySqlCommand checkCmd = new(studentSectionExistsSql, conn))
+            {
+                hasLegacyStudentSection = Convert.ToInt32(checkCmd.ExecuteScalar()) > 0;
+            }
+
+            string seedSql = hasLegacyStudentSection
+                ? @"
+                    INSERT INTO subject_students (subject_id, student_id, section, is_active)
+                    SELECT roster.subject_id, roster.student_id,
+                           COALESCE(NULLIF(TRIM(roster.section), ''), ''),
+                           1
+                    FROM (
+                        SELECT DISTINCT g.subject_id, g.student_id, s.section
+                        FROM grades g
+                        JOIN students s ON g.student_id = s.student_id
+                        UNION
+                        SELECT DISTINCT a.subject_id, a.student_id, s.section
+                        FROM attendance a
+                        JOIN students s ON a.student_id = s.student_id
+                    ) roster
+                    LEFT JOIN subject_students ss
+                        ON ss.subject_id = roster.subject_id
+                       AND ss.student_id = roster.student_id
+                    WHERE ss.subject_student_id IS NULL"
+                : @"
+                    INSERT INTO subject_students (subject_id, student_id, section, is_active)
+                    SELECT roster.subject_id, roster.student_id, '', 1
+                    FROM (
+                        SELECT DISTINCT subject_id, student_id
+                        FROM grades
+                        UNION
+                        SELECT DISTINCT subject_id, student_id
+                        FROM attendance
+                    ) roster
+                    LEFT JOIN subject_students ss
+                        ON ss.subject_id = roster.subject_id
+                       AND ss.student_id = roster.student_id
+                    WHERE ss.subject_student_id IS NULL";
+            using (MySqlCommand seedCmd = new(seedSql, conn))
+            {
+                seedCmd.ExecuteNonQuery();
+            }
+
+            if (hasLegacyStudentSection)
+            {
+                string backfillSql = @"
+                    UPDATE subject_students ss
+                    JOIN students s ON ss.student_id = s.student_id
+                    SET ss.section = COALESCE(NULLIF(TRIM(s.section), ''), ss.section)
+                    WHERE (ss.section IS NULL OR TRIM(ss.section) = '')";
+                using MySqlCommand backfillCmd = new(backfillSql, conn);
+                backfillCmd.ExecuteNonQuery();
+            }
         }
 
         private bool CanAccessSubject(MySqlConnection conn, int subjectId)
@@ -558,17 +613,6 @@ namespace FacultySync.Pages
             }
 
             return group.Sections.FirstOrDefault() ?? "";
-        }
-
-        private static string ResolveAddStudentSection(SubjectStudentGroup group, string? requestedSection)
-        {
-            if (!string.IsNullOrWhiteSpace(requestedSection) &&
-                group.AddStudentSections.Any(s => string.Equals(s, requestedSection, StringComparison.OrdinalIgnoreCase)))
-            {
-                return group.AddStudentSections.First(s => string.Equals(s, requestedSection, StringComparison.OrdinalIgnoreCase));
-            }
-
-            return group.AddStudentSections.FirstOrDefault() ?? "";
         }
 
         private bool CanViewStudents()

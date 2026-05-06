@@ -27,6 +27,9 @@ namespace FacultySync.Pages
 
         public IActionResult OnPost(string email, string password)
         {
+            email = (email ?? "").Trim();
+            password = password ?? "";
+
             if (string.IsNullOrEmpty(email) || string.IsNullOrEmpty(password))
             {
                 ErrorMessage = "Please enter your email and password.";
@@ -34,34 +37,43 @@ namespace FacultySync.Pages
             }
 
             string connString = _config.GetConnectionString("DefaultConnection")!;
-
-            using (MySqlConnection conn = new MySqlConnection(connString))
+            try
             {
-                conn.Open();
-                string sql = "SELECT user_id, full_name, role FROM users WHERE email = @email AND password_hash = @password";
-                using (MySqlCommand cmd = new MySqlCommand(sql, conn))
+                using (MySqlConnection conn = new MySqlConnection(connString))
                 {
-                    cmd.Parameters.AddWithValue("@email", email);
-                    cmd.Parameters.AddWithValue("@password", password);
-
-                    using (
-                        var reader = cmd.ExecuteReader())
+                    conn.Open();
+                    string sql = "SELECT user_id, full_name, role FROM users WHERE email = @email AND password_hash = @password";
+                    using (MySqlCommand cmd = new MySqlCommand(sql, conn))
                     {
-                        if (reader.Read())
+                        cmd.Parameters.AddWithValue("@email", email);
+                        cmd.Parameters.AddWithValue("@password", password);
+
+                        using (var reader = cmd.ExecuteReader())
                         {
-                            HttpContext.Session.SetString("UserId", reader.GetInt32(0).ToString());
-                            HttpContext.Session.SetString("UserName", reader.GetString(1));
-                            HttpContext.Session.SetString("UserEmail", email);
-                            HttpContext.Session.SetString("UserRole", reader.GetString(2));
-                            return RedirectToPage("/Dashboard");
-                        }
-                        else
-                        {
+                            if (reader.Read())
+                            {
+                                HttpContext.Session.SetString("UserId", reader.GetInt32(0).ToString());
+                                HttpContext.Session.SetString("UserName", reader.GetString(1));
+                                HttpContext.Session.SetString("UserEmail", email);
+                                HttpContext.Session.SetString("UserRole", reader.GetString(2));
+                                return RedirectToPage("/Dashboard");
+                            }
+
                             ErrorMessage = "Incorrect email or password. Please try again.";
                             return Page();
                         }
                     }
                 }
+            }
+            catch (MySqlException)
+            {
+                ErrorMessage = "Login could not reach the database right now. Please check the database connection and try again.";
+                return Page();
+            }
+            catch (Exception)
+            {
+                ErrorMessage = "The account was found, but the workspace could not be loaded after sign-in. Please try again.";
+                return Page();
             }
         }
     }

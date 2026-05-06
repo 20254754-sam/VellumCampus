@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using MySql.Data.MySqlClient;
 using FacultySync.Models;
+using FacultySync.Infrastructure;
 
 namespace FacultySync.Pages
 {
@@ -11,6 +12,20 @@ namespace FacultySync.Pages
         public string SubjectCode { get; set; } = "";
         public string SubjectName { get; set; } = "";
         public int StudentCount { get; set; }
+    }
+
+    public class AnnouncementItem
+    {
+        public int AnnouncementId { get; set; }
+        public string Title { get; set; } = "";
+        public string Body { get; set; } = "";
+        public string Status { get; set; } = "";
+        public string AuthorName { get; set; } = "";
+        public string AuthorRole { get; set; } = "";
+        public string ReviewerName { get; set; } = "";
+        public string ReviewerNote { get; set; } = "";
+        public DateTime CreatedAt { get; set; }
+        public DateTime? PublishedAt { get; set; }
     }
 
     public class DashboardModel : PageModel
@@ -25,6 +40,7 @@ namespace FacultySync.Pages
         public int TodayAttendance { get; set; }
         public int LowGradeCount { get; set; }
         public int TotalFaculty { get; set; }
+        public int PendingEnrollmentEncodes { get; set; }
         public int AssignedClassesCount { get; set; }
         public int FacultyStudentCount { get; set; }
         public int MissingGradeAlerts { get; set; }
@@ -39,12 +55,20 @@ namespace FacultySync.Pages
         public bool HasLinkedStudentRecord { get; set; }
         public decimal StudentAverageGrade { get; set; }
         public List<Subject> StudentSubjects { get; set; } = new List<Subject>();
+        public List<StudentNotification> RecentNotifications { get; set; } = new();
+        public int StudentUnreadNotificationCount { get; set; }
+        public int StudentPendingTaskCount { get; set; }
         public int SelectedSubjectId { get; set; }
         public string SelectedSubjectName { get; set; } = "";
         public int SelectedSubjectPresentCount { get; set; }
         public int SelectedSubjectAbsentCount { get; set; }
         public decimal SelectedSubjectAverageGrade { get; set; }
         public List<DashboardSubjectSummary> SubjectSummaries { get; set; } = new List<DashboardSubjectSummary>();
+        public List<AnnouncementItem> ApprovedAnnouncements { get; set; } = new();
+        public List<AnnouncementItem> PendingAnnouncements { get; set; } = new();
+        public List<AnnouncementItem> MyAnnouncementSubmissions { get; set; } = new();
+        public string SuccessMessage { get; set; } = "";
+        public string ErrorMessage { get; set; } = "";
 
         public IActionResult OnGet(int? subjectId)
         {
@@ -55,30 +79,190 @@ namespace FacultySync.Pages
 
             UserName = HttpContext.Session.GetString("UserName") ?? "";
             UserRole = HttpContext.Session.GetString("UserRole") ?? "";
+            SuccessMessage = TempData["SuccessMessage"]?.ToString() ?? "";
+            ErrorMessage = TempData["ErrorMessage"]?.ToString() ?? "";
             string userEmail = HttpContext.Session.GetString("UserEmail") ?? "";
             int userId = int.TryParse(HttpContext.Session.GetString("UserId"), out int parsedUserId) ? parsedUserId : 0;
 
             string connString = _config.GetConnectionString("DefaultConnection")!;
-            using (MySqlConnection conn = new MySqlConnection(connString))
+            try
             {
-                conn.Open();
-                EnsureSubjectStudentTable(conn);
+                using (MySqlConnection conn = new MySqlConnection(connString))
+                {
+                    conn.Open();
+                    EnsureSubjectStudentTable(conn);
+                    EnsureEnrollmentRequestsTable(conn);
+                    EnsureAnnouncementsTable(conn);
+                    AcademicFeatureSupport.EnsureFeatureTables(conn);
 
-                if (UserRole == "Student")
-                {
-                    LoadStudentDashboard(conn, userEmail, subjectId);
+                    if (UserRole == "Student")
+                    {
+                        LoadStudentDashboard(conn, userEmail, subjectId);
+                    }
+                    else if (UserRole == "Faculty")
+                    {
+                        LoadFacultyDashboard(conn, userId, subjectId);
+                    }
+                    else
+                    {
+                        LoadAdminDashboard(conn);
+                    }
+
+                    LoadApprovedAnnouncements(conn);
+                    if (UserRole == "Admin")
+                    {
+                        LoadPendingAnnouncements(conn);
+                    }
+                    else if (UserRole == "Faculty")
+                    {
+                        LoadFacultyAnnouncementSubmissions(conn, userId);
+                    }
                 }
-                else if (UserRole == "Faculty")
-                {
-                    LoadFacultyDashboard(conn, userId, subjectId);
-                }
-                else
-                {
-                    LoadAdminDashboard(conn);
-                }
+            }
+            catch (MySqlException)
+            {
+                ErrorMessage = "Your account signed in, but dashboard data could not be loaded from the database.";
+            }
+            catch (Exception)
+            {
+                ErrorMessage = UserRole == "Faculty"
+                    ? "Your faculty account signed in, but the faculty dashboard could not finish loading."
+                    : "Your account signed in, but the dashboard could not finish loading.";
             }
 
             return Page();
+        }
+
+        public IActionResult OnPostPublishAnnouncement(string title, string body)
+        {
+            if (string.IsNullOrEmpty(HttpContext.Session.GetString("UserName")))
+            {
+                return RedirectToPage("/Login");
+            }
+
+            string role = HttpContext.Session.GetString("UserRole") ?? "";
+            if (role != "Admin" && role != "Faculty")
+            {
+                return RedirectToPage();
+            }
+
+            title = (title ?? "").Trim();
+            body = (body ?? "").Trim();
+            if (string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(body))
+            {
+                TempData["ErrorMessage"] = "Announcement title and message are required.";
+                return RedirectToPage();
+            }
+
+            string connString = _config.GetConnectionString("DefaultConnection")!;
+            using MySqlConnection conn = new(connString);
+            conn.Open();
+            EnsureAnnouncementsTable(conn);
+
+            int authorId = int.TryParse(HttpContext.Session.GetString("UserId"), out int parsedUserId) ? parsedUserId : 0;
+            string authorName = HttpContext.Session.GetString("UserName") ?? "";
+            string status = role == "Admin" ? "Published" : "Pending Approval";
+
+            string sql = @"
+                INSERT INTO announcements (title, body, type_label, status, author_user_id, author_name, author_role, published_at)
+                VALUES (@title, @body, @typeLabel, @status, @authorUserId, @authorName, @authorRole,
+                        CASE WHEN @status = 'Published' THEN NOW() ELSE NULL END)";
+            using MySqlCommand cmd = new(sql, conn);
+            cmd.Parameters.AddWithValue("@title", title);
+            cmd.Parameters.AddWithValue("@body", body);
+            cmd.Parameters.AddWithValue("@typeLabel", "Announcement");
+            cmd.Parameters.AddWithValue("@status", status);
+            cmd.Parameters.AddWithValue("@authorUserId", authorId);
+            cmd.Parameters.AddWithValue("@authorName", authorName);
+            cmd.Parameters.AddWithValue("@authorRole", role);
+            cmd.ExecuteNonQuery();
+
+            if (role == "Admin")
+            {
+                NotifyAllStudents(conn, title, body);
+            }
+
+            TempData["SuccessMessage"] = role == "Admin"
+                ? "Announcement published."
+                : "Announcement submitted for admin approval.";
+            return RedirectToPage();
+        }
+
+        public IActionResult OnPostReviewAnnouncement(int announcementId, string decision, string? reviewerNote)
+        {
+            if ((HttpContext.Session.GetString("UserRole") ?? "") != "Admin")
+            {
+                return RedirectToPage();
+            }
+
+            bool approve = decision == "Approve";
+            if (!approve && decision != "Reject")
+            {
+                return RedirectToPage();
+            }
+
+            string connString = _config.GetConnectionString("DefaultConnection")!;
+            using MySqlConnection conn = new(connString);
+            conn.Open();
+            EnsureAnnouncementsTable(conn);
+
+            string reviewerName = HttpContext.Session.GetString("UserName") ?? "";
+            string sql = @"
+                UPDATE announcements
+                SET status = @status,
+                    reviewer_name = @reviewerName,
+                    reviewer_note = @reviewerNote,
+                    reviewed_at = NOW(),
+                    published_at = CASE WHEN @status = 'Published' THEN NOW() ELSE published_at END
+                WHERE announcement_id = @announcementId
+                  AND status = 'Pending Approval'";
+            using MySqlCommand cmd = new(sql, conn);
+            cmd.Parameters.AddWithValue("@status", approve ? "Published" : "Rejected");
+            cmd.Parameters.AddWithValue("@reviewerName", reviewerName);
+            cmd.Parameters.AddWithValue("@reviewerNote", (reviewerNote ?? "").Trim());
+            cmd.Parameters.AddWithValue("@announcementId", announcementId);
+            int rows = cmd.ExecuteNonQuery();
+
+            if (rows > 0 && approve)
+            {
+                using MySqlCommand detailCmd = new("SELECT title, body FROM announcements WHERE announcement_id = @announcementId LIMIT 1", conn);
+                detailCmd.Parameters.AddWithValue("@announcementId", announcementId);
+                using var reader = detailCmd.ExecuteReader();
+                if (reader.Read())
+                {
+                    string title = reader.GetString(0);
+                    string body = reader.GetString(1);
+                    reader.Close();
+                    NotifyAllStudents(conn, title, body);
+                }
+            }
+
+            TempData[rows > 0 ? "SuccessMessage" : "ErrorMessage"] = rows > 0
+                ? approve ? "Announcement approved and published." : "Announcement rejected."
+                : "That announcement is no longer pending approval.";
+            return RedirectToPage();
+        }
+
+        public IActionResult OnPostDeleteAnnouncement(int announcementId)
+        {
+            if ((HttpContext.Session.GetString("UserRole") ?? "") != "Admin")
+            {
+                return RedirectToPage();
+            }
+
+            string connString = _config.GetConnectionString("DefaultConnection")!;
+            using MySqlConnection conn = new(connString);
+            conn.Open();
+            EnsureAnnouncementsTable(conn);
+
+            using MySqlCommand cmd = new("DELETE FROM announcements WHERE announcement_id = @announcementId", conn);
+            cmd.Parameters.AddWithValue("@announcementId", announcementId);
+            int rows = cmd.ExecuteNonQuery();
+
+            TempData[rows > 0 ? "SuccessMessage" : "ErrorMessage"] = rows > 0
+                ? "Announcement deleted."
+                : "That announcement could not be deleted.";
+            return RedirectToPage();
         }
 
         private void LoadAdminDashboard(MySqlConnection conn)
@@ -101,6 +285,11 @@ namespace FacultySync.Pages
             using (MySqlCommand cmd = new MySqlCommand("SELECT COUNT(*) FROM attendance WHERE attendance_date = CURDATE() AND status = 'Present'", conn))
             {
                 TodayAttendance = Convert.ToInt32(cmd.ExecuteScalar());
+            }
+
+            using (MySqlCommand cmd = new MySqlCommand("SELECT COUNT(*) FROM enrollment_requests WHERE overall_status = 'Pending Admin'", conn))
+            {
+                PendingEnrollmentEncodes = Convert.ToInt32(cmd.ExecuteScalar());
             }
 
             using (MySqlCommand cmd = new MySqlCommand("SELECT COUNT(DISTINCT student_id) FROM grades WHERE final_grade < 75 AND final_grade > 0", conn))
@@ -131,7 +320,7 @@ namespace FacultySync.Pages
                 }
             }
 
-            string recentSql = "SELECT student_id, student_number, full_name, course, year_level, section, status FROM students ORDER BY student_id DESC LIMIT 5";
+            string recentSql = "SELECT student_id, student_number, full_name, course, year_level, status FROM students ORDER BY student_id DESC LIMIT 5";
             using (MySqlCommand cmd = new MySqlCommand(recentSql, conn))
             using (var reader = cmd.ExecuteReader())
             {
@@ -144,11 +333,64 @@ namespace FacultySync.Pages
                         FullName = reader.GetString(2),
                         Course = reader.IsDBNull(3) ? "" : reader.GetString(3),
                         YearLevel = reader.IsDBNull(4) ? 0 : reader.GetInt32(4),
-                        Section = reader.IsDBNull(5) ? "" : reader.GetString(5),
-                        Status = reader.IsDBNull(6) ? "Active" : reader.GetString(6)
+                        Status = reader.IsDBNull(5) ? "Active" : reader.GetString(5)
                     });
                 }
             }
+        }
+
+        private void LoadApprovedAnnouncements(MySqlConnection conn)
+        {
+            ApprovedAnnouncements = LoadAnnouncements(conn,
+                "WHERE a.status = 'Published' AND COALESCE(a.type_label, 'Announcement') = 'Announcement' ORDER BY COALESCE(a.published_at, a.created_at) DESC LIMIT 12",
+                null);
+        }
+
+        private void LoadPendingAnnouncements(MySqlConnection conn)
+        {
+            PendingAnnouncements = LoadAnnouncements(conn,
+                "WHERE a.status = 'Pending Approval' AND COALESCE(a.type_label, 'Announcement') = 'Announcement' ORDER BY a.created_at DESC",
+                null);
+        }
+
+        private void LoadFacultyAnnouncementSubmissions(MySqlConnection conn, int facultyId)
+        {
+            MyAnnouncementSubmissions = LoadAnnouncements(conn,
+                "WHERE a.author_user_id = @authorUserId AND COALESCE(a.type_label, 'Announcement') = 'Announcement' ORDER BY a.created_at DESC LIMIT 10",
+                cmd => cmd.Parameters.AddWithValue("@authorUserId", facultyId));
+        }
+
+        private List<AnnouncementItem> LoadAnnouncements(MySqlConnection conn, string whereClause, Action<MySqlCommand>? bind)
+        {
+            List<AnnouncementItem> items = new();
+            string sql = @"
+                SELECT a.announcement_id, a.title, a.body, a.status,
+                       COALESCE(a.author_name, ''), COALESCE(a.author_role, ''),
+                       COALESCE(a.reviewer_name, ''), COALESCE(a.reviewer_note, ''),
+                       a.created_at, a.published_at
+                FROM announcements a
+                " + whereClause;
+            using MySqlCommand cmd = new(sql, conn);
+            bind?.Invoke(cmd);
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                items.Add(new AnnouncementItem
+                {
+                    AnnouncementId = reader.GetInt32(0),
+                    Title = reader.GetString(1),
+                    Body = reader.GetString(2),
+                    Status = reader.GetString(3),
+                    AuthorName = reader.GetString(4),
+                    AuthorRole = reader.GetString(5),
+                    ReviewerName = reader.GetString(6),
+                    ReviewerNote = reader.GetString(7),
+                    CreatedAt = reader.GetDateTime(8),
+                    PublishedAt = reader.IsDBNull(9) ? null : reader.GetDateTime(9)
+                });
+            }
+
+            return items;
         }
 
         private void LoadFacultyDashboard(MySqlConnection conn, int facultyId, int? subjectId)
@@ -256,7 +498,7 @@ namespace FacultySync.Pages
             }
 
             string recentSql = @"
-                SELECT DISTINCT s.student_id, s.student_number, s.full_name, s.course, s.year_level, s.section, s.status
+                SELECT DISTINCT s.student_id, s.student_number, s.full_name, s.course, s.year_level, ss.section, s.status
                 FROM students s
                 JOIN subject_students ss ON s.student_id = ss.student_id AND ss.is_active = 1
                 JOIN subjects sub ON ss.subject_id = sub.subject_id
@@ -296,7 +538,7 @@ namespace FacultySync.Pages
                     : $"{selectedSubject.SubjectCode} - {selectedSubject.SubjectName}";
 
                 string subjectStudentsSql = @"
-                    SELECT DISTINCT s.student_id, s.student_number, s.full_name, s.course, s.year_level, s.section, s.status
+                    SELECT DISTINCT s.student_id, s.student_number, s.full_name, s.course, s.year_level, ss.section, s.status
                     FROM students s
                     JOIN subject_students ss ON s.student_id = ss.student_id
                     WHERE ss.subject_id = @subjectId
@@ -327,7 +569,7 @@ namespace FacultySync.Pages
 
         private void LoadStudentDashboard(MySqlConnection conn, string userEmail, int? subjectId)
         {
-            string profileSql = @"SELECT student_id, student_number, full_name, email, course, year_level, section, status
+            string profileSql = @"SELECT student_id, student_number, full_name, email, course, year_level, status
                                   FROM students
                                   WHERE email = @email
                                   LIMIT 1";
@@ -347,8 +589,7 @@ namespace FacultySync.Pages
                             Email = reader.IsDBNull(3) ? "" : reader.GetString(3),
                             Course = reader.IsDBNull(4) ? "" : reader.GetString(4),
                             YearLevel = reader.IsDBNull(5) ? 0 : reader.GetInt32(5),
-                            Section = reader.IsDBNull(6) ? "" : reader.GetString(6),
-                            Status = reader.IsDBNull(7) ? "Active" : reader.GetString(7)
+                            Status = reader.IsDBNull(6) ? "Active" : reader.GetString(6)
                         };
                     }
                 }
@@ -363,7 +604,7 @@ namespace FacultySync.Pages
             HasLinkedStudentRecord = true;
 
             string subjectSql = @"
-                SELECT DISTINCT sub.subject_id, sub.subject_code, sub.subject_name
+                SELECT DISTINCT sub.subject_id, sub.subject_code, sub.subject_name, ss.section
                 FROM subjects sub
                 JOIN subject_students ss
                     ON sub.subject_id = ss.subject_id
@@ -381,7 +622,8 @@ namespace FacultySync.Pages
                         {
                             SubjectId = reader.GetInt32(0),
                             SubjectCode = reader.GetString(1),
-                            SubjectName = reader.GetString(2)
+                            SubjectName = reader.GetString(2),
+                            Section = reader.IsDBNull(3) ? "" : reader.GetString(3)
                         });
                     }
                 }
@@ -445,6 +687,9 @@ namespace FacultySync.Pages
 
             StudentSubjectCount = StudentSubjects.Count;
             StudentAverageGrade = StudentGrades.Count == 0 ? 0 : Math.Round(StudentGrades.Average(g => g.FinalGrade), 2);
+            StudentPendingTaskCount = LoadPendingTaskCount(conn, StudentProfile.StudentId);
+            StudentUnreadNotificationCount = LoadUnreadNotificationCount(conn, StudentProfile.StudentId);
+            RecentNotifications = LoadRecentNotifications(conn, StudentProfile.StudentId);
 
             if (StudentSubjects.Count > 0)
             {
@@ -453,7 +698,11 @@ namespace FacultySync.Pages
                     : StudentSubjects[0].SubjectId;
 
                 Subject? selectedSubject = StudentSubjects.FirstOrDefault(s => s.SubjectId == SelectedSubjectId);
-                SelectedSubjectName = selectedSubject?.SubjectCode ?? "";
+                SelectedSubjectName = selectedSubject == null
+                    ? ""
+                    : string.IsNullOrWhiteSpace(selectedSubject.Section)
+                        ? selectedSubject.SubjectCode
+                        : $"{selectedSubject.SubjectCode} ({selectedSubject.Section})";
 
                 string subjectAttendanceSql = @"
                     SELECT
@@ -491,6 +740,85 @@ namespace FacultySync.Pages
             }
         }
 
+        private int LoadPendingTaskCount(MySqlConnection conn, int studentId)
+        {
+            string sql = @"
+                SELECT COUNT(*)
+                FROM assignment_tasks t
+                JOIN subject_students ss
+                    ON ss.subject_id = t.subject_id
+                   AND ss.student_id = @studentId
+                   AND ss.is_active = 1
+                LEFT JOIN task_submissions ts
+                    ON ts.task_id = t.task_id
+                   AND ts.student_id = @studentId
+                WHERE ts.submission_id IS NULL";
+            using MySqlCommand cmd = new(sql, conn);
+            cmd.Parameters.AddWithValue("@studentId", studentId);
+            return Convert.ToInt32(cmd.ExecuteScalar());
+        }
+
+        private int LoadUnreadNotificationCount(MySqlConnection conn, int studentId)
+        {
+            using MySqlCommand cmd = new("SELECT COUNT(*) FROM notifications WHERE student_id = @studentId AND is_read = 0", conn);
+            cmd.Parameters.AddWithValue("@studentId", studentId);
+            return Convert.ToInt32(cmd.ExecuteScalar());
+        }
+
+        private List<StudentNotification> LoadRecentNotifications(MySqlConnection conn, int studentId)
+        {
+            List<StudentNotification> items = new();
+            string sql = @"
+                SELECT notification_id, student_id, title, message, type, is_read, related_url, created_at
+                FROM notifications
+                WHERE student_id = @studentId
+                ORDER BY created_at DESC
+                LIMIT 3";
+            using MySqlCommand cmd = new(sql, conn);
+            cmd.Parameters.AddWithValue("@studentId", studentId);
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                items.Add(new StudentNotification
+                {
+                    NotificationId = reader.GetInt32(0),
+                    StudentId = reader.GetInt32(1),
+                    Title = reader.GetString(2),
+                    Message = reader.GetString(3),
+                    Type = reader.GetString(4),
+                    IsRead = !reader.IsDBNull(5) && reader.GetBoolean(5),
+                    RelatedUrl = reader.GetString(6),
+                    CreatedAt = reader.GetDateTime(7)
+                });
+            }
+
+            return items;
+        }
+
+        private void NotifyAllStudents(MySqlConnection conn, string title, string body)
+        {
+            string sql = "SELECT student_id FROM students";
+            using MySqlCommand cmd = new(sql, conn);
+            using var reader = cmd.ExecuteReader();
+            List<int> studentIds = new();
+            while (reader.Read())
+            {
+                studentIds.Add(reader.GetInt32(0));
+            }
+            reader.Close();
+
+            foreach (int studentId in studentIds.Distinct())
+            {
+                AcademicFeatureSupport.CreateNotification(
+                    conn,
+                    studentId,
+                    title,
+                    body,
+                    "Announcement",
+                    "/Dashboard");
+            }
+        }
+
         private void EnsureSubjectStudentTable(MySqlConnection conn)
         {
             string createSql = @"
@@ -498,6 +826,7 @@ namespace FacultySync.Pages
                     subject_student_id INT PRIMARY KEY AUTO_INCREMENT,
                     subject_id INT NOT NULL,
                     student_id INT NOT NULL,
+                    section VARCHAR(50) NOT NULL DEFAULT '',
                     is_active TINYINT(1) NOT NULL DEFAULT 1,
                     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
                     UNIQUE KEY uk_subject_student (subject_id, student_id),
@@ -509,9 +838,24 @@ namespace FacultySync.Pages
                 createCmd.ExecuteNonQuery();
             }
 
+            string addSectionColumnSql = @"
+                SELECT COUNT(*)
+                FROM INFORMATION_SCHEMA.COLUMNS
+                WHERE TABLE_SCHEMA = DATABASE()
+                  AND TABLE_NAME = 'subject_students'
+                  AND COLUMN_NAME = 'section'";
+            using (MySqlCommand checkCmd = new(addSectionColumnSql, conn))
+            {
+                if (Convert.ToInt32(checkCmd.ExecuteScalar()) == 0)
+                {
+                    using MySqlCommand alterCmd = new("ALTER TABLE subject_students ADD COLUMN section VARCHAR(50) NOT NULL DEFAULT '' AFTER student_id", conn);
+                    alterCmd.ExecuteNonQuery();
+                }
+            }
+
             string seedSql = @"
-                INSERT INTO subject_students (subject_id, student_id, is_active)
-                SELECT roster.subject_id, roster.student_id, 1
+                INSERT INTO subject_students (subject_id, student_id, section, is_active)
+                SELECT roster.subject_id, roster.student_id, '', 1
                 FROM (
                     SELECT DISTINCT subject_id, student_id
                     FROM grades
@@ -523,10 +867,55 @@ namespace FacultySync.Pages
                     ON ss.subject_id = roster.subject_id
                    AND ss.student_id = roster.student_id
                 WHERE ss.subject_student_id IS NULL";
-            using (MySqlCommand seedCmd = new MySqlCommand(seedSql, conn))
+            using (MySqlCommand seedCmd = new(seedSql, conn))
             {
                 seedCmd.ExecuteNonQuery();
             }
+        }
+
+        private void EnsureAnnouncementsTable(MySqlConnection conn)
+        {
+            string createSql = @"
+                CREATE TABLE IF NOT EXISTS announcements (
+                    announcement_id INT PRIMARY KEY AUTO_INCREMENT,
+                    title VARCHAR(160) NOT NULL,
+                    body TEXT NOT NULL,
+                    type_label VARCHAR(30) NOT NULL DEFAULT 'Announcement',
+                    status VARCHAR(30) NOT NULL DEFAULT 'Pending Approval',
+                    author_user_id INT NOT NULL,
+                    author_name VARCHAR(120) NOT NULL DEFAULT '',
+                    author_role VARCHAR(20) NOT NULL DEFAULT '',
+                    reviewer_name VARCHAR(120) NULL,
+                    reviewer_note VARCHAR(255) NULL,
+                    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    reviewed_at DATETIME NULL,
+                    published_at DATETIME NULL
+                )";
+            using MySqlCommand createCmd = new(createSql, conn);
+            createCmd.ExecuteNonQuery();
+        }
+
+        private void EnsureEnrollmentRequestsTable(MySqlConnection conn)
+        {
+            string createSql = @"
+                CREATE TABLE IF NOT EXISTS enrollment_requests (
+                    request_id INT PRIMARY KEY AUTO_INCREMENT,
+                    student_id INT NOT NULL,
+                    subject_id INT NOT NULL,
+                    desired_section VARCHAR(10) NOT NULL,
+                    faculty_status VARCHAR(20) NOT NULL DEFAULT 'Pending',
+                    admin_status VARCHAR(20) NOT NULL DEFAULT 'Waiting',
+                    overall_status VARCHAR(30) NOT NULL DEFAULT 'Pending Faculty',
+                    faculty_notes VARCHAR(255) NULL,
+                    admin_notes VARCHAR(255) NULL,
+                    requested_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    faculty_reviewed_at DATETIME NULL,
+                    admin_reviewed_at DATETIME NULL,
+                    CONSTRAINT fk_enrollment_requests_student FOREIGN KEY (student_id) REFERENCES students(student_id),
+                    CONSTRAINT fk_enrollment_requests_subject FOREIGN KEY (subject_id) REFERENCES subjects(subject_id)
+                )";
+            using MySqlCommand createCmd = new(createSql, conn);
+            createCmd.ExecuteNonQuery();
         }
     }
 }

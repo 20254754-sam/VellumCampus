@@ -20,6 +20,9 @@
 
         <form method="post">
             <input type="hidden" name="gradeId" value="@Model.GradeId" />
+            <input type="hidden" name="returnPage" value="@Model.ReturnPageName" />
+            <input type="hidden" name="returnSubjectId" value="@Model.ReturnSubjectId" />
+            <input type="hidden" name="returnSection" value="@Model.ReturnSection" />
 
             <div class="form-group">
                 <label>Student</label>
@@ -69,7 +72,9 @@
 
             <div class="form-actions">
                 <button type="submit" class="btn btn-primary">Update Grade</button>
-                <a href="/Grades" class="btn btn-secondary">Cancel</a>
+                <a href="@(Model.ReturnPageName == "Reports"
+                    ? $"/Reports?subjectId={Model.ReturnSubjectId}&section={Model.ReturnSection}"
+                    : $"/Grades?subjectId={Model.ReturnSubjectId}&section={Model.ReturnSection}")" class="btn btn-secondary">Cancel</a>
             </div>
         </form>
     </div>

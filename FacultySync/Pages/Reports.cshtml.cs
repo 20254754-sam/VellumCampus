@@ -60,11 +60,14 @@ namespace FacultySync.Pages
                 string passedSql = @"
                     SELECT COUNT(*)
                     FROM grades g
-                    JOIN students s ON g.student_id = s.student_id
                     JOIN subjects sub ON g.subject_id = sub.subject_id
+                    LEFT JOIN subject_students ss
+                        ON ss.subject_id = g.subject_id
+                       AND ss.student_id = g.student_id
+                       AND ss.is_active = 1
                     WHERE g.remarks = 'Passed'
                       AND g.subject_id = @subjectId
-                      AND (@section = '' OR s.section = @section)
+                      AND (@section = '' OR ss.section = @section)
                       AND (@isAdmin = 1 OR sub.faculty_id = @facultyId)";
                 using (MySqlCommand cmd = new MySqlCommand(passedSql, conn))
                 {
@@ -78,11 +81,14 @@ namespace FacultySync.Pages
                 string failedSql = @"
                     SELECT COUNT(*)
                     FROM grades g
-                    JOIN students s ON g.student_id = s.student_id
                     JOIN subjects sub ON g.subject_id = sub.subject_id
+                    LEFT JOIN subject_students ss
+                        ON ss.subject_id = g.subject_id
+                       AND ss.student_id = g.student_id
+                       AND ss.is_active = 1
                     WHERE g.remarks = 'Failed'
                       AND g.subject_id = @subjectId
-                      AND (@section = '' OR s.section = @section)
+                      AND (@section = '' OR ss.section = @section)
                       AND (@isAdmin = 1 OR sub.faculty_id = @facultyId)";
                 using (MySqlCommand cmd = new MySqlCommand(failedSql, conn))
                 {
@@ -96,11 +102,14 @@ namespace FacultySync.Pages
                 string avgSql = @"
                     SELECT COALESCE(AVG(g.final_grade), 0)
                     FROM grades g
-                    JOIN students s ON g.student_id = s.student_id
                     JOIN subjects sub ON g.subject_id = sub.subject_id
+                    LEFT JOIN subject_students ss
+                        ON ss.subject_id = g.subject_id
+                       AND ss.student_id = g.student_id
+                       AND ss.is_active = 1
                     WHERE g.final_grade > 0
                       AND g.subject_id = @subjectId
-                      AND (@section = '' OR s.section = @section)
+                      AND (@section = '' OR ss.section = @section)
                       AND (@isAdmin = 1 OR sub.faculty_id = @facultyId)";
                 using (MySqlCommand cmd = new MySqlCommand(avgSql, conn))
                 {
@@ -115,11 +124,14 @@ namespace FacultySync.Pages
                     SELECT COUNT(*) FROM (
                         SELECT a.student_id, a.subject_id
                         FROM attendance a
-                        JOIN students s ON a.student_id = s.student_id
                         JOIN subjects sub ON a.subject_id = sub.subject_id
+                        LEFT JOIN subject_students ss
+                            ON ss.subject_id = a.subject_id
+                           AND ss.student_id = a.student_id
+                           AND ss.is_active = 1
                         WHERE a.status = 'Absent'
                           AND a.subject_id = @subjectId
-                          AND (@section = '' OR s.section = @section)
+                          AND (@section = '' OR ss.section = @section)
                           AND (@isAdmin = 1 OR sub.faculty_id = @facultyId)
                         GROUP BY a.student_id, a.subject_id
                         HAVING COUNT(*) >= 3
@@ -140,8 +152,13 @@ namespace FacultySync.Pages
                     FROM grades g
                     JOIN students s ON g.student_id = s.student_id
                     JOIN subjects sub ON g.subject_id = sub.subject_id
+                    LEFT JOIN subject_students ss
+                        ON ss.subject_id = g.subject_id
+                       AND ss.student_id = g.student_id
+                       AND ss.is_active = 1
                     WHERE g.subject_id = @subjectId
-                      AND (@section = '' OR s.section = @section)
+                      AND g.final_grade > 0
+                      AND (@section = '' OR ss.section = @section)
                       AND (@isAdmin = 1 OR sub.faculty_id = @facultyId)
                     ORDER BY s.full_name, sub.subject_code";
 
@@ -181,9 +198,13 @@ namespace FacultySync.Pages
                     FROM attendance a
                     JOIN students s ON a.student_id = s.student_id
                     JOIN subjects sub ON a.subject_id = sub.subject_id
+                    LEFT JOIN subject_students ss
+                        ON ss.subject_id = a.subject_id
+                       AND ss.student_id = a.student_id
+                       AND ss.is_active = 1
                     WHERE a.status = 'Absent'
                       AND a.subject_id = @subjectId
-                      AND (@section = '' OR s.section = @section)
+                      AND (@section = '' OR ss.section = @section)
                       AND (@isAdmin = 1 OR sub.faculty_id = @facultyId)
                     GROUP BY s.student_id, s.student_number, s.full_name, sub.subject_id, sub.subject_name
                     HAVING COUNT(*) >= 3
@@ -248,14 +269,13 @@ namespace FacultySync.Pages
         {
             SectionOptions.Clear();
             string sql = @"
-                SELECT DISTINCT s.section
+                SELECT DISTINCT ss.section
                 FROM subject_students ss
-                JOIN students s ON ss.student_id = s.student_id
                 WHERE ss.subject_id = @subjectId
                   AND ss.is_active = 1
-                  AND s.section IS NOT NULL
-                  AND TRIM(s.section) <> ''
-                ORDER BY s.section";
+                  AND ss.section IS NOT NULL
+                  AND TRIM(ss.section) <> ''
+                ORDER BY ss.section";
             using (MySqlCommand cmd = new MySqlCommand(sql, conn))
             {
                 cmd.Parameters.AddWithValue("@subjectId", subjectId);
@@ -297,6 +317,7 @@ namespace FacultySync.Pages
                     subject_student_id INT PRIMARY KEY AUTO_INCREMENT,
                     subject_id INT NOT NULL,
                     student_id INT NOT NULL,
+                    section VARCHAR(50) NOT NULL DEFAULT '',
                     is_active TINYINT(1) NOT NULL DEFAULT 1,
                     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
                     UNIQUE KEY uk_subject_student (subject_id, student_id),
@@ -308,9 +329,24 @@ namespace FacultySync.Pages
                 createCmd.ExecuteNonQuery();
             }
 
+            string addSectionColumnSql = @"
+                SELECT COUNT(*)
+                FROM INFORMATION_SCHEMA.COLUMNS
+                WHERE TABLE_SCHEMA = DATABASE()
+                  AND TABLE_NAME = 'subject_students'
+                  AND COLUMN_NAME = 'section'";
+            using (MySqlCommand checkCmd = new(addSectionColumnSql, conn))
+            {
+                if (Convert.ToInt32(checkCmd.ExecuteScalar()) == 0)
+                {
+                    using MySqlCommand alterCmd = new("ALTER TABLE subject_students ADD COLUMN section VARCHAR(50) NOT NULL DEFAULT '' AFTER student_id", conn);
+                    alterCmd.ExecuteNonQuery();
+                }
+            }
+
             string seedSql = @"
-                INSERT INTO subject_students (subject_id, student_id, is_active)
-                SELECT roster.subject_id, roster.student_id, 1
+                INSERT INTO subject_students (subject_id, student_id, section, is_active)
+                SELECT roster.subject_id, roster.student_id, '', 1
                 FROM (
                     SELECT DISTINCT subject_id, student_id
                     FROM grades
@@ -322,7 +358,7 @@ namespace FacultySync.Pages
                     ON ss.subject_id = roster.subject_id
                    AND ss.student_id = roster.student_id
                 WHERE ss.subject_student_id IS NULL";
-            using (MySqlCommand seedCmd = new MySqlCommand(seedSql, conn))
+            using (MySqlCommand seedCmd = new(seedSql, conn))
             {
                 seedCmd.ExecuteNonQuery();
             }

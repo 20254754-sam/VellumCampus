@@ -9,17 +9,44 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Login - FacultySync</title>
+    <script>
+        (function () {
+            try {
+                if (localStorage.getItem("facultysync:theme") === "dark") {
+                    document.documentElement.classList.add("theme-dark");
+                }
+            } catch (error) {
+            }
+        })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="~/css/site.css" />
 </head>
 <body>
 <div class="auth-wrapper">
-    <div class="auth-card">
+    <button type="button"
+            class="theme-toggle auth-theme-toggle"
+            id="themeToggle"
+            aria-label="Switch to dark theme"
+            aria-pressed="false"
+            title="Toggle theme">
+        <svg class="theme-toggle-icon theme-toggle-icon-sun" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2.2M12 19.8V22M4.93 4.93l1.56 1.56M17.51 17.51l1.56 1.56M2 12h2.2M19.8 12H22M4.93 19.07l1.56-1.56M17.51 6.49l1.56-1.56"></path>
+        </svg>
+        <svg class="theme-toggle-icon theme-toggle-icon-moon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M20 15.2A8.5 8.5 0 1 1 8.8 4a7 7 0 1 0 11.2 11.2Z"></path>
+        </svg>
+    </button>
+    <div class="auth-card auth-card-login">
         <div class="auth-logo">
-            <div style="font-size: 3rem; margin-bottom: 0.5rem;">🎓</div>
+            <div class="auth-logo-mark">
+                <img src="~/images/brand-logo-preview.png" alt="FacultySync logo" />
+            </div>
+            <div class="auth-logo-chip">Faculty Portal</div>
             <h1>FacultySync</h1>
-            <p>Academic Management System</p>
+            <p>Sign in to manage classes and student records, or use your student account to check grades and enroll in subjects.</p>
         </div>
 
         @if (!string.IsNullOrEmpty(Model.ErrorMessage))
@@ -27,7 +54,7 @@
             <div class="alert alert-danger">@Model.ErrorMessage</div>
         }
 
-        <form method="post">
+        <form method="post" class="auth-form">
             <div class="form-group">
                 <label>Email Address</label>
                 <input type="email" name="email" class="form-control" placeholder="Enter your email" required />
@@ -47,14 +74,15 @@
             No account yet? <a href="/Register">Register here</a>
         </div>
 
-        <div style="margin-top: 1.5rem; padding: 1rem; background: rgba(102,126,234,0.07); border-radius: 10px; font-size: 0.78rem; color: var(--text-light);">
-            <strong style="color: var(--text-mid);">Sample Accounts:</strong><br>
-            Admin: admin@facultysync.edu / admin123<br>
-            Faculty: sinidal@facultysync.edu / faculty123<br>
-            Student: gabayon@student.edu / student123<br>
-            Student: miopena@student.edu / student456
+        <div class="auth-hint-card">
+            <strong>Sample Accounts</strong>
+            <span>Admin: admin@facultysync.edu / admin123</span>
+            <span>Faculty: sinidal@facultysync.edu / faculty123</span>
+            <span>Student: gabayon@student.edu / student123</span>
+            <span>Student: miopena@student.edu / student456</span>
         </div>
     </div>
 </div>
+<script src="~/js/site.js"></script>
 </body>
 </html>

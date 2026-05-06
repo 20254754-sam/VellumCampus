@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using FacultySync.Infrastructure;
 using MySql.Data.MySqlClient;
 
 namespace FacultySync.Pages.Students
@@ -15,9 +16,9 @@ namespace FacultySync.Pages.Students
         public string Email { get; set; } = "";
         public string Course { get; set; } = "";
         public int YearLevel { get; set; }
-        public string Section { get; set; } = "";
         public string Status { get; set; } = "Active";
         public string ErrorMessage { get; set; } = "";
+        public IReadOnlyList<CourseOption> CourseOptions => CourseCatalog.Options;
 
         public IActionResult OnGet(int id)
         {
@@ -31,7 +32,7 @@ namespace FacultySync.Pages.Students
             using (MySqlConnection conn = new MySqlConnection(connString))
             {
                 conn.Open();
-                string sql = "SELECT student_id, student_number, full_name, email, course, year_level, section, status FROM students WHERE student_id = @id";
+                string sql = "SELECT student_id, student_number, full_name, email, course, year_level, status FROM students WHERE student_id = @id";
                 using (MySqlCommand cmd = new MySqlCommand(sql, conn))
                 {
                     cmd.Parameters.AddWithValue("@id", id);
@@ -43,10 +44,9 @@ namespace FacultySync.Pages.Students
                             StudentNumber = reader.GetString(1);
                             FullName = reader.GetString(2);
                             Email = reader.IsDBNull(3) ? "" : reader.GetString(3);
-                            Course = reader.IsDBNull(4) ? "" : reader.GetString(4);
+                            Course = reader.IsDBNull(4) ? "" : CourseCatalog.Normalize(reader.GetString(4)) ?? reader.GetString(4);
                             YearLevel = reader.IsDBNull(5) ? 1 : reader.GetInt32(5);
-                            Section = reader.IsDBNull(6) ? "" : reader.GetString(6);
-                            Status = reader.IsDBNull(7) ? "Active" : reader.GetString(7);
+                            Status = reader.IsDBNull(6) ? "Active" : reader.GetString(6);
                         }
                         else
                         {
@@ -59,7 +59,7 @@ namespace FacultySync.Pages.Students
         }
 
         public IActionResult OnPost(int studentId, string studentNumber, string fullName,
-                                    string email, string course, int yearLevel, string section, string status)
+                                    string email, string course, int yearLevel, string status)
         {
             if (string.IsNullOrEmpty(HttpContext.Session.GetString("UserName")))
                 return RedirectToPage("/Login");
@@ -67,10 +67,29 @@ namespace FacultySync.Pages.Students
             if (!IsAdmin())
                 return RedirectToPage("/Dashboard");
 
+            Course = CourseCatalog.Normalize(course) ?? "";
+
             if (string.IsNullOrEmpty(studentNumber) || string.IsNullOrEmpty(fullName))
             {
                 ErrorMessage = "Student number and full name are required.";
                 StudentId = studentId;
+                StudentNumber = studentNumber;
+                FullName = fullName;
+                Email = email ?? "";
+                YearLevel = yearLevel;
+                Status = status ?? "Active";
+                return Page();
+            }
+
+            if (string.IsNullOrWhiteSpace(Course))
+            {
+                ErrorMessage = "Please select a valid course.";
+                StudentId = studentId;
+                StudentNumber = studentNumber;
+                FullName = fullName;
+                Email = email ?? "";
+                YearLevel = yearLevel;
+                Status = status ?? "Active";
                 return Page();
             }
 
@@ -78,15 +97,14 @@ namespace FacultySync.Pages.Students
             using (MySqlConnection conn = new MySqlConnection(connString))
             {
                 conn.Open();
-                string sql = "UPDATE students SET student_number = @snum, full_name = @name, email = @email, course = @course, year_level = @year, section = @section, status = @status WHERE student_id = @id";
+                string sql = "UPDATE students SET student_number = @snum, full_name = @name, email = @email, course = @course, year_level = @year, status = @status WHERE student_id = @id";
                 using (MySqlCommand cmd = new MySqlCommand(sql, conn))
                 {
                     cmd.Parameters.AddWithValue("@snum", studentNumber);
                     cmd.Parameters.AddWithValue("@name", fullName);
                     cmd.Parameters.AddWithValue("@email", email ?? "");
-                    cmd.Parameters.AddWithValue("@course", course ?? "BSIT");
+                    cmd.Parameters.AddWithValue("@course", Course);
                     cmd.Parameters.AddWithValue("@year", yearLevel);
-                    cmd.Parameters.AddWithValue("@section", section ?? "");
                     cmd.Parameters.AddWithValue("@status", status ?? "Active");
                     cmd.Parameters.AddWithValue("@id", studentId);
                     cmd.ExecuteNonQuery();

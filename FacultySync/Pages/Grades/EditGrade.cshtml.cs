@@ -19,8 +19,11 @@ namespace FacultySync.Pages.Grades
         public decimal FinalGrade { get; set; }
         public string ErrorMessage { get; set; } = "";
         public string UserRole { get; set; } = "";
+        public string ReturnPageName { get; set; } = "";
+        public int ReturnSubjectId { get; set; }
+        public string ReturnSection { get; set; } = "";
 
-        public IActionResult OnGet(int id)
+        public IActionResult OnGet(int id, string? returnPage, int? subjectId, string? section)
         {
             if (string.IsNullOrEmpty(HttpContext.Session.GetString("UserName")))
                 return RedirectToPage("/Login");
@@ -28,6 +31,10 @@ namespace FacultySync.Pages.Grades
             UserRole = HttpContext.Session.GetString("UserRole") ?? "";
             if (!CanManageGrades())
                 return RedirectToPage("/Dashboard");
+
+            ReturnPageName = NormalizeReturnPage(returnPage);
+            ReturnSubjectId = subjectId ?? 0;
+            ReturnSection = section ?? "";
 
             string connString = _config.GetConnectionString("DefaultConnection")!;
             using (MySqlConnection conn = new MySqlConnection(connString))
@@ -70,7 +77,7 @@ namespace FacultySync.Pages.Grades
             return Page();
         }
 
-        public IActionResult OnPost(int gradeId, decimal prelim, decimal midterm, decimal finals, decimal finalGrade)
+        public IActionResult OnPost(int gradeId, decimal prelim, decimal midterm, decimal finals, decimal finalGrade, string? returnPage, int? returnSubjectId, string? returnSection)
         {
             if (string.IsNullOrEmpty(HttpContext.Session.GetString("UserName")))
                 return RedirectToPage("/Login");
@@ -78,6 +85,10 @@ namespace FacultySync.Pages.Grades
             UserRole = HttpContext.Session.GetString("UserRole") ?? "";
             if (!CanManageGrades())
                 return RedirectToPage("/Dashboard");
+
+            ReturnPageName = NormalizeReturnPage(returnPage);
+            ReturnSubjectId = returnSubjectId ?? 0;
+            ReturnSection = returnSection ?? "";
 
             string remarks = finalGrade >= 75 ? "Passed" : "Failed";
             string connString = _config.GetConnectionString("DefaultConnection")!;
@@ -106,7 +117,19 @@ namespace FacultySync.Pages.Grades
             }
 
             TempData["SuccessMessage"] = "Grade updated successfully.";
-            return RedirectToPage("/Grades");
+            if (ReturnPageName == "Reports")
+            {
+                return RedirectToPage("/Reports", new { subjectId = ReturnSubjectId, section = ReturnSection });
+            }
+
+            return RedirectToPage("/Grades", new { subjectId = ReturnSubjectId, section = ReturnSection });
+        }
+
+        private static string NormalizeReturnPage(string? returnPage)
+        {
+            return string.Equals(returnPage, "Reports", StringComparison.OrdinalIgnoreCase)
+                ? "Reports"
+                : "Grades";
         }
 
         private bool CanManageGrades()

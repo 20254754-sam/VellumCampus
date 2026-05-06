@@ -7,7 +7,7 @@
 <div class="page-wrapper">
     <div class="page-header">
         <h1>Add New Student</h1>
-        <p>Fill in the student details below.</p>
+        <p>Fill in the student details below. Section assignments happen later when faculty add the student to a subject.</p>
     </div>
 
     <div class="form-section">
@@ -38,13 +38,12 @@
             <div class="form-row">
                 <div class="form-group">
                     <label>Course</label>
-                    <select name="course" class="form-control">
-                        <option value="BSIT">BSIT</option>
-                        <option value="BSCS">BSCS</option>
-                        <option value="BSIS">BSIS</option>
-                        <option value="BSECE">BSECE</option>
-                        <option value="BSED">BSED</option>
-                        <option value="BSBA">BSBA</option>
+                    <select name="course" class="form-control" required>
+                        <option value="" disabled selected="@(string.IsNullOrWhiteSpace(Model.SelectedCourse) ? "selected" : null)">Select Course</option>
+                        @foreach (var course in Model.CourseOptions)
+                        {
+                            <option value="@course.Code" selected="@(Model.SelectedCourse == course.Code ? "selected" : null)">@course.Label</option>
+                        }
                     </select>
                 </div>
                 <div class="form-group">
@@ -58,19 +57,13 @@
                 </div>
             </div>
 
-            <div class="form-row">
-                <div class="form-group">
-                    <label>Section</label>
-                    <input type="text" name="section" class="form-control" placeholder="e.g. A" />
-                </div>
-                <div class="form-group">
-                    <label>Status</label>
-                    <select name="status" class="form-control">
-                        <option value="Active">Active</option>
-                        <option value="Inactive">Inactive</option>
-                        <option value="Graduated">Graduated</option>
-                    </select>
-                </div>
+            <div class="form-group">
+                <label>Status</label>
+                <select name="status" class="form-control">
+                    <option value="Active">Active</option>
+                    <option value="Inactive">Inactive</option>
+                    <option value="Graduated">Graduated</option>
+                </select>
             </div>
 
             <div class="form-actions">

@@ -7,7 +7,7 @@
 <div class="page-wrapper">
     <div class="page-header">
         <h1>Edit Student</h1>
-        <p>Update the student record below.</p>
+        <p>Update the student record below. Subject sections are managed from faculty subject enrollment.</p>
     </div>
 
     <div class="form-section">
@@ -43,16 +43,17 @@
             <div class="form-row">
                 <div class="form-group">
                     <label>Course</label>
-                    <select name="course" class="form-control">
-                        @foreach (var c in new[] { "BSIT", "BSCS", "BSIS", "BSECE", "BSED", "BSBA" })
+                    <select name="course" class="form-control" required>
+                        <option value="" disabled selected="@(string.IsNullOrWhiteSpace(Model.Course) ? "selected" : null)">Select Course</option>
+                        @foreach (var course in Model.CourseOptions)
                         {
-                            if (c == Model.Course)
+                            if (string.Equals(course.Code, Model.Course, StringComparison.OrdinalIgnoreCase))
                             {
-                                <option value="@c" selected>@c</option>
+                                <option value="@course.Code" selected>@course.Label</option>
                             }
                             else
                             {
-                                <option value="@c">@c</option>
+                                <option value="@course.Code">@course.Label</option>
                             }
                         }
                     </select>
@@ -75,27 +76,21 @@
                 </div>
             </div>
 
-            <div class="form-row">
-                <div class="form-group">
-                    <label>Section</label>
-                    <input type="text" name="section" class="form-control" value="@Model.Section" />
-                </div>
-                <div class="form-group">
-                    <label>Status</label>
-                    <select name="status" class="form-control">
-                        @foreach (var st in new[] { "Active", "Inactive", "Graduated" })
+            <div class="form-group">
+                <label>Status</label>
+                <select name="status" class="form-control">
+                    @foreach (var st in new[] { "Active", "Inactive", "Graduated" })
+                    {
+                        if (st == Model.Status)
                         {
-                            if (st == Model.Status)
-                            {
-                                <option value="@st" selected>@st</option>
-                            }
-                            else
-                            {
-                                <option value="@st">@st</option>
-                            }
+                            <option value="@st" selected>@st</option>
                         }
-                    </select>
-                </div>
+                        else
+                        {
+                            <option value="@st">@st</option>
+                        }
+                    }
+                </select>
             </div>
 
             <div class="form-actions">
