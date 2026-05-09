@@ -1,0 +1,422 @@
+@page
+@model VellumCampus.Pages.StudentsModel
+@{
+    ViewData["Title"] = "Students";
+}
+
+<div class="page-wrapper">
+    <div class="page-header">
+        <h1>@(Model.IsFacultyView ? "Students by Subject" : Model.CanEditStudents ? "Student Management by Subject" : "My Students by Subject")</h1>
+        <p>
+            @(Model.IsFacultyView
+                ? "Open a subject to manage its roster and review attendance by date."
+                : Model.CanEditStudents
+                    ? "View students grouped by subject so each class stays clear and organized."
+                    : "View the students in each of your assigned subjects.")
+        </p>
+    </div>
+
+    @if (!string.IsNullOrEmpty(Model.SuccessMessage))
+    {
+        <div class="alert alert-success">@Model.SuccessMessage</div>
+    }
+
+    @if (!string.IsNullOrEmpty(Model.ErrorMessage))
+    {
+        <div class="alert alert-danger">@Model.ErrorMessage</div>
+    }
+
+    <div class="glass-card students-summary-card" style="margin-bottom: 1.5rem;">
+        <div class="students-summary-grid">
+            <div>
+                <strong>Total Unique Students</strong><br />@Model.StudentList.Count
+            </div>
+            <div>
+                <strong>Total Subject Groups</strong><br />@Model.SubjectGroups.Count
+            </div>
+        </div>
+    </div>
+
+    @if (Model.CanEditStudents)
+    {
+        <div class="glass-card compact-filter-card" style="margin-bottom: 1.25rem;">
+            <div class="form-group compact-form-group" style="margin: 0;">
+                <label>Find Subject</label>
+                <input type="text" class="form-control compact-select" placeholder="Search subject code or name" data-subject-filter-input />
+            </div>
+        </div>
+    }
+
+    @if (Model.IsFacultyView)
+    {
+        @if (Model.SubjectGroups.Count > 0)
+        {
+            <div class="subject-group-stack">
+                @foreach (var group in Model.SubjectGroups)
+                {
+                    bool isSelected = Model.SelectedSubjectId.HasValue && group.SubjectId == Model.SelectedSubjectId.Value;
+
+                    <div class="table-wrapper subject-card @(isSelected ? "subject-card-open" : "")" style="padding: 0;">
+                        <a href="@(isSelected
+                            ? "/Students"
+                            : $"/Students?subjectId={group.SubjectId}&attendanceDate={(Model.SelectedAttendanceDate == default ? DateTime.Today.ToString("yyyy-MM-dd") : Model.SelectedAttendanceDate.ToString("yyyy-MM-dd"))}")"
+                           class="subject-card-link">
+                            <div class="table-header subject-card-header" style="margin-bottom: 0;">
+                                <div>
+                                    <h2>@group.SubjectCode - @group.SubjectName</h2>
+                                    <p class="subject-card-caption">Click to view students and attendance for this subject.</p>
+                                </div>
+                                <div class="subject-card-meta">
+                                    <span class="badge badge-info">@group.Students.Count student(s)</span>
+                                    @if (isSelected)
+                                    {
+                                        <span class="badge badge-success">Opened</span>
+                                    }
+                                </div>
+                            </div>
+                        </a>
+
+                        @if (isSelected)
+                        {
+                            <div class="subject-workspace">
+                                <div class="subject-workspace-topbar">
+                                    <div>
+                                        <h3 class="subject-workspace-title">@group.SubjectCode Workspace</h3>
+                                        <p class="subject-workspace-caption">Manage roster and attendance without leaving this subject.</p>
+                                    </div>
+                                    <div class="subject-workspace-badges">
+                                        <span class="badge badge-info">Roster: @group.Students.Count</span>
+                                        <span class="badge badge-secondary">Date: @group.SelectedAttendanceDate.ToString("MMM dd, yyyy")</span>
+                                    </div>
+                                </div>
+
+                                <div class="subject-workspace-grid">
+                                    <div class="subject-workspace-toggle-grid">
+                                        @if (group.Sections.Count > 0)
+                                        {
+                                            <details class="glass-card workspace-panel workspace-collapsible-panel">
+                                                <summary class="workspace-collapsible-summary">
+                                                    <div>
+                                                        <h2>View Section</h2>
+                                                        <p class="subject-card-caption">Change the active section for this subject.</p>
+                                                    </div>
+                                                    <span class="btn btn-secondary btn-sm workspace-toggle-chip">Open</span>
+                                                </summary>
+                                                <div class="workspace-collapsible-body">
+                                                    <form method="get" class="compact-filter-form" data-preserve-scroll="true">
+                                                        <input type="hidden" name="subjectId" value="@group.SubjectId" />
+                                                        <input type="hidden" name="attendanceDate" value="@group.SelectedAttendanceDate.ToString("yyyy-MM-dd")" />
+                                                        <div class="form-group compact-form-group" style="margin: 0;">
+                                                            <label>Section</label>
+                                                            <select name="section" class="form-control compact-select" onchange="this.form.submit()">
+                                                                @foreach (var sectionName in group.Sections)
+                                                                {
+                                                                    <option value="@sectionName" selected="@(group.SelectedSection == sectionName ? "selected" : null)">@sectionName</option>
+                                                                }
+                                                            </select>
+                                                        </div>
+                                                    </form>
+                                                </div>
+                                            </details>
+                                        }
+
+                                        <details class="glass-card workspace-panel workspace-collapsible-panel">
+                                            <summary class="workspace-collapsible-summary">
+                                                <div>
+                                                    <h2>Subject Roster</h2>
+                                                    <p class="subject-card-caption">Show or hide the students currently encoded in this section.</p>
+                                                </div>
+                                                <span class="btn btn-secondary btn-sm workspace-toggle-chip">Open</span>
+                                            </summary>
+                                            <div class="workspace-collapsible-body">
+                                                <div class="alert alert-info" style="margin-bottom: 1rem;">
+                                                    Students now request subjects from their own account. Faculty reviews requests in <a href="/EnrollmentRequests">Enrollment Requests</a>, and admin does the final encoding.
+                                                </div>
+
+                                                @if (group.Students.Count > 0)
+                                                {
+                                                    <div class="faculty-roster-list">
+                                                        @foreach (var s in group.Students)
+                                                        {
+                                                            <div class="faculty-roster-row">
+                                                                <div class="faculty-roster-row-main">
+                                                                    <div>
+                                                                        <h3>@s.FullName</h3>
+                                                                        <p>@s.StudentNumber</p>
+                                                                    </div>
+                                                                </div>
+                                                                <div class="faculty-roster-meta">
+                                                                    <span>@s.Section</span>
+                                                                    <span>@s.Course</span>
+                                                                    <span>Year @s.YearLevel</span>
+                                                                    <span>@s.Status</span>
+                                                                </div>
+                                                                <form method="post" asp-page-handler="DropStudentFromSubject" class="faculty-roster-action">
+                                                                    <input type="hidden" name="subjectId" value="@group.SubjectId" />
+                                                                    <input type="hidden" name="studentId" value="@s.StudentId" />
+                                                                    <input type="hidden" name="attendanceDate" value="@group.SelectedAttendanceDate.ToString("yyyy-MM-dd")" />
+                                                                    <input type="hidden" name="section" value="@group.SelectedSection" />
+                                                                    <button type="submit" class="btn btn-danger btn-sm"
+                                                                            data-confirm="Drop @s.FullName from this subject?"
+                                                                            data-confirm-title="Drop Student">
+                                                                        Drop
+                                                                    </button>
+                                                                </form>
+                                                            </div>
+                                                        }
+                                                    </div>
+                                                }
+                                                else
+                                                {
+                                                    <div class="empty-state">
+                                                        <p>No students are linked to this subject yet.</p>
+                                                    </div>
+                                                }
+                                            </div>
+                                        </details>
+                                    </div>
+
+                                    <div class="glass-card workspace-panel workspace-panel-wide">
+                                        <div class="table-header workspace-panel-header" style="margin-bottom: 1rem;">
+                                            <div>
+                                                <h2>Attendance by Date</h2>
+                                                <p class="subject-card-caption">Mark a whole set of students without the long scrolling list.</p>
+                                            </div>
+                                        </div>
+
+                                        <form method="get" class="attendance-date-toolbar" data-preserve-scroll="true">
+                                            <input type="hidden" name="subjectId" value="@group.SubjectId" />
+                                            <input type="hidden" name="section" value="@group.SelectedSection" />
+                                            <div class="form-group compact-form-group" style="margin: 0;">
+                                                <label>Attendance Date</label>
+                                                <input type="date" name="attendanceDate" class="form-control compact-select" value="@group.SelectedAttendanceDate.ToString("yyyy-MM-dd")" />
+                                            </div>
+                                            <div class="compact-action-cell">
+                                                <button type="submit" class="btn btn-primary">View Date</button>
+                                            </div>
+                                        </form>
+
+                                        <form method="post" asp-page-handler="SaveAttendance" class="attendance-compact-form" data-preserve-scroll="true">
+                                            <input type="hidden" name="subjectId" value="@group.SubjectId" />
+                                            <input type="hidden" name="section" value="@group.SelectedSection" />
+
+                                            <div class="attendance-action-row">
+                                                <div class="form-group compact-form-group" style="margin: 0;">
+                                                    <label>Status</label>
+                                                    <select name="status" class="form-control compact-select">
+                                                        <option value="Present">Present</option>
+                                                        <option value="Absent">Absent</option>
+                                                        <option value="Late">Late</option>
+                                                        <option value="Excused">Excused</option>
+                                                    </select>
+                                                </div>
+                                                <input type="hidden" name="attendanceDate" value="@group.SelectedAttendanceDate.ToString("yyyy-MM-dd")" />
+                                                <div class="attendance-selection-actions">
+                                                    <button type="button" class="btn btn-secondary btn-sm" data-select-students="all">Select All</button>
+                                                    <button type="button" class="btn btn-secondary btn-sm" data-select-students="none">Clear</button>
+                                                    <button type="submit" class="btn btn-primary btn-sm" @(group.Students.Count == 0 ? "disabled" : null)>Save Selected</button>
+                                                </div>
+                                            </div>
+
+                                            <div class="attendance-selection-summary">
+                                                <strong data-selected-count>0</strong> selected
+                                                <span>Choose enrolled students below.</span>
+                                            </div>
+
+                                            <div class="attendance-selection-panel compact no-scroll" data-student-selector>
+                                                @foreach (var student in group.Students)
+                                                {
+                                                    <label class="attendance-student-option compact">
+                                                        <input type="checkbox" name="studentIds" value="@student.StudentId" />
+                                                        <span>
+                                                            <strong>@student.FullName</strong>
+                                                            <small>@student.StudentNumber</small>
+                                                        </span>
+                                                    </label>
+                                                }
+                                            </div>
+                                        </form>
+
+                                    @if (group.AttendanceDates.Count > 0)
+                                    {
+                                        <div class="attendance-recent-dates">
+                                            @foreach (var date in group.AttendanceDates.Take(8))
+                                            {
+                                                bool isActiveDate = date.Date == group.SelectedAttendanceDate.Date;
+                                                <a href="/Students?subjectId=@group.SubjectId&attendanceDate=@date.ToString("yyyy-MM-dd")&section=@group.SelectedSection"
+                                                   class="btn @(isActiveDate ? "btn-primary" : "btn-secondary") btn-sm">
+                                                    @date.ToString("MMM dd, yyyy")
+                                                </a>
+                                            }
+                                        </div>
+                                    }
+
+                                        <div class="attendance-stats-row">
+                                        <span class="badge badge-success">Present: @group.PresentCount</span>
+                                        <span class="badge badge-danger">Absent: @group.AbsentCount</span>
+                                        <span class="badge badge-info">Late: @group.LateCount</span>
+                                        <span class="badge badge-secondary">Excused: @group.ExcusedCount</span>
+                                        <span class="badge badge-warning">No Record: @group.UnmarkedCount</span>
+                                        </div>
+
+                                    @if (group.AttendanceStatuses.Count > 0)
+                                    {
+                                            <div class="attendance-status-grid">
+                                                @foreach (var item in group.AttendanceStatuses)
+                                                {
+                                                    <div class="attendance-status-card">
+                                                        <div>
+                                                            <h3>@item.FullName</h3>
+                                                            <p>@item.StudentNumber</p>
+                                                        </div>
+                                                        <div>
+                                                            @if (item.Status == "Present")
+                                                            {
+                                                                <span class="badge badge-success">Present</span>
+                                                            }
+                                                            else if (item.Status == "Absent")
+                                                            {
+                                                                <span class="badge badge-danger">Absent</span>
+                                                            }
+                                                            else if (item.Status == "Late")
+                                                            {
+                                                                <span class="badge badge-info">Late</span>
+                                                            }
+                                                            else if (item.Status == "Excused")
+                                                            {
+                                                                <span class="badge badge-secondary">Excused</span>
+                                                            }
+                                                            else
+                                                            {
+                                                                <span class="badge badge-warning">No Record</span>
+                                                            }
+                                                        </div>
+                                                    </div>
+                                                }
+                                            </div>
+                                    }
+                                    else
+                                    {
+                                        <div class="empty-state">
+                                            <p>No students are in this subject yet, so there is no attendance to display.</p>
+                                        </div>
+                                    }
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        }
+        else
+        {
+            <div class="table-wrapper">
+                <div class="empty-state">
+                    <p>No subject groups are linked to your account yet.</p>
+                </div>
+            </div>
+        }
+    }
+    else if (Model.SubjectGroups.Count > 0)
+    {
+        @foreach (var group in Model.SubjectGroups)
+        {
+            bool isSelected = Model.SelectedSubjectId.HasValue && group.SubjectId == Model.SelectedSubjectId.Value;
+
+            <div class="table-wrapper subject-card @(isSelected ? "subject-card-open" : "")" style="margin-bottom: 1.5rem; padding: 0;" data-subject-card data-subject-search-text="@($"{group.SubjectCode} {group.SubjectName}".ToLowerInvariant())">
+                <a href="@(isSelected ? "/Students" : $"/Students?subjectId={group.SubjectId}")" class="subject-card-link">
+                    <div class="table-header subject-card-header" style="margin-bottom: 0;">
+                        <div>
+                            <h2>@group.SubjectCode - @group.SubjectName</h2>
+                            <p class="subject-card-caption">Click to @(isSelected ? "hide" : "view") the students under this subject.</p>
+                        </div>
+                        <div class="subject-card-meta">
+                            <span class="badge badge-info">@group.Students.Count student(s)</span>
+                            @if (isSelected)
+                            {
+                                <span class="badge badge-success">Opened</span>
+                            }
+                        </div>
+                    </div>
+                </a>
+
+                @if (isSelected)
+                {
+                    if (group.Students.Count > 0)
+                    {
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Student No.</th>
+                                    <th>Full Name</th>
+                                    <th>Email</th>
+                                    <th>Course</th>
+                                    <th>Year</th>
+                                    <th>Section</th>
+                                    <th>Status</th>
+                                    @if (Model.CanEditStudents)
+                                    {
+                                        <th>Actions</th>
+                                    }
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var s in group.Students)
+                                {
+                                    <tr>
+                                        <td>@s.StudentNumber</td>
+                                        <td>@s.FullName</td>
+                                        <td>@s.Email</td>
+                                        <td>@s.Course</td>
+                                        <td>Year @s.YearLevel</td>
+                                        <td>@s.Section</td>
+                                        <td>
+                                            @if (s.Status == "Active")
+                                            {
+                                                <span class="badge badge-success">Active</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge badge-warning">@s.Status</span>
+                                            }
+                                        </td>
+                                        @if (Model.CanEditStudents)
+                                        {
+                                            <td>
+                                                <div style="display: flex; gap: 0.4rem;">
+                                                    <a href="/Students/EditStudent?id=@s.StudentId" class="btn btn-secondary btn-sm">Edit</a>
+                                                    <form method="post" asp-page-handler="Delete" asp-route-id="@s.StudentId" style="display:inline">
+                                                        <button type="submit" class="btn btn-danger btn-sm"
+                                                                data-confirm="Delete @s.FullName? This cannot be undone."
+                                                                data-confirm-title="Delete Student">
+                                                            Delete
+                                                        </button>
+                                                    </form>
+                                                </div>
+                                            </td>
+                                        }
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    }
+                    else
+                    {
+                        <div class="empty-state">
+                            <p>No students are linked to this subject yet.</p>
+                        </div>
+                    }
+                }
+            </div>
+        }
+    }
+    else
+    {
+        <div class="table-wrapper">
+            <div class="empty-state">
+                <p>No subject groups found yet.</p>
+            </div>
+        </div>
+    }
+</div>

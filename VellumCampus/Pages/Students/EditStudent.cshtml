@@ -1,0 +1,102 @@
+@page
+@model VellumCampus.Pages.Students.EditStudentModel
+@{
+    ViewData["Title"] = "Edit Student";
+}
+
+<div class="page-wrapper">
+    <div class="page-header">
+        <h1>Edit Student</h1>
+        <p>Update the student record below. Subject sections are managed from faculty subject enrollment.</p>
+    </div>
+
+    <div class="form-section">
+        <div class="form-title">Edit Student Information</div>
+
+        @if (!string.IsNullOrEmpty(Model.ErrorMessage))
+        {
+            <div class="alert alert-danger">@Model.ErrorMessage</div>
+        }
+
+        <form method="post">
+            <input type="hidden" name="studentId" value="@Model.StudentId" />
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Student Number</label>
+                    <input type="text" name="studentNumber" class="form-control"
+                           value="@Model.StudentNumber" required />
+                </div>
+                <div class="form-group">
+                    <label>Full Name</label>
+                    <input type="text" name="fullName" class="form-control"
+                           value="@Model.FullName" required />
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label>Email Address</label>
+                <input type="email" name="email" class="form-control"
+                       value="@Model.Email" />
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Course</label>
+                    <select name="course" class="form-control" required>
+                        <option value="" disabled selected="@(string.IsNullOrWhiteSpace(Model.Course) ? "selected" : null)">Select Course</option>
+                        @foreach (var course in Model.CourseOptions)
+                        {
+                            if (string.Equals(course.Code, Model.Course, StringComparison.OrdinalIgnoreCase))
+                            {
+                                <option value="@course.Code" selected>@course.Label</option>
+                            }
+                            else
+                            {
+                                <option value="@course.Code">@course.Label</option>
+                            }
+                        }
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Year Level</label>
+                    <select name="yearLevel" class="form-control">
+                        @for (int y = 1; y <= 4; y++)
+                        {
+                            if (y == Model.YearLevel)
+                            {
+                                <option value="@y" selected>@y@(y == 1 ? "st" : y == 2 ? "nd" : y == 3 ? "rd" : "th") Year</option>
+                            }
+                            else
+                            {
+                                <option value="@y">@y@(y == 1 ? "st" : y == 2 ? "nd" : y == 3 ? "rd" : "th") Year</option>
+                            }
+                        }
+                    </select>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label>Status</label>
+                <select name="status" class="form-control">
+                    @foreach (var st in new[] { "Active", "Inactive", "Graduated" })
+                    {
+                        if (st == Model.Status)
+                        {
+                            <option value="@st" selected>@st</option>
+                        }
+                        else
+                        {
+                            <option value="@st">@st</option>
+                        }
+                    }
+                </select>
+            </div>
+
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Update Student</button>
+                <a href="/Students" class="btn btn-secondary">Cancel</a>
+            </div>
+        </form>
+    </div>
+</div>

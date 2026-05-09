@@ -1,0 +1,148 @@
+@page
+@model VellumCampus.Pages.Grades.AddGradeModel
+@{
+    ViewData["Title"] = "Add Grade";
+}
+
+<div class="page-wrapper">
+    <div class="page-header">
+        <h1>Add Grade Record</h1>
+        <p>Choose a subject first, then a section, then an enrolled student. The final grade will be computed automatically.</p>
+    </div>
+
+    <div class="add-grade-workspace">
+        @if (!string.IsNullOrEmpty(Model.ErrorMessage))
+        {
+            <div class="alert alert-danger">@Model.ErrorMessage</div>
+        }
+
+        @if (Model.SubjectOptions.Count > 0)
+        {
+            <section class="grade-entry-panel grade-filter-panel">
+                <div class="grade-panel-heading">
+                    <div>
+                        <h2>Class Selection</h2>
+                        <p>Load the students for one subject and section.</p>
+                    </div>
+                </div>
+                <form method="get" class="grade-filter-grid">
+                    <div class="form-group compact-form-group" style="margin: 0;">
+                        <label>Subject</label>
+                        <select name="subjectId" class="form-control compact-select" onchange="this.form.submit()">
+                            @foreach (var sub in Model.SubjectOptions)
+                            {
+                                <option value="@sub.Key" selected="@(Model.SelectedSubjectId == sub.Key ? "selected" : null)">@sub.Value</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="form-group compact-form-group" style="margin: 0;">
+                        <label>Section</label>
+                        <select name="section" class="form-control compact-select" onchange="this.form.submit()">
+                            @if (Model.SectionOptions.Count == 0)
+                            {
+                                <option value="">No section available</option>
+                            }
+                            else
+                            {
+                                @foreach (var sectionName in Model.SectionOptions)
+                                {
+                                    <option value="@sectionName" selected="@(Model.SelectedSection == sectionName ? "selected" : null)">@sectionName</option>
+                                }
+                            }
+                        </select>
+                    </div>
+                    <div class="compact-action-cell">
+                        <button type="submit" class="btn btn-primary">Load Students</button>
+                    </div>
+                </form>
+            </section>
+        }
+
+        <form method="post" class="grade-entry-panel grade-record-form">
+            <input type="hidden" name="subjectId" value="@Model.SelectedSubjectId" />
+            <input type="hidden" name="selectedSection" value="@Model.SelectedSection" />
+
+            <div class="grade-panel-heading">
+                <div>
+                    <h2>Grade Details</h2>
+                    <p>Enter the term grades. The final grade updates as you type.</p>
+                </div>
+                <div class="grade-formula-pill">30% / 30% / 40%</div>
+            </div>
+
+            <div class="grade-context-strip">
+                <div class="grade-context-item">
+                    <span>Subject</span>
+                    <strong>@(Model.SelectedSubjectId > 0 && Model.SubjectOptions.ContainsKey(Model.SelectedSubjectId) ? Model.SubjectOptions[Model.SelectedSubjectId] : "Select a subject")</strong>
+                </div>
+                <div class="grade-context-item">
+                    <span>Section</span>
+                    <strong>@(string.IsNullOrWhiteSpace(Model.SelectedSection) ? "Select a section" : Model.SelectedSection)</strong>
+                </div>
+            </div>
+
+            <div class="grade-student-row">
+                <div class="form-group" style="margin: 0;">
+                    <label>Student</label>
+                    <select name="studentId" class="form-control" required @(Model.StudentOptions.Count == 0 ? "disabled" : null)>
+                        <option value="" selected="@(Model.SelectedStudentId == 0 ? "selected" : null)" disabled hidden>Select Student</option>
+                        @foreach (var s in Model.StudentOptions)
+                        {
+                            <option value="@s.Key" selected="@(Model.SelectedStudentId == s.Key ? "selected" : null)">@s.Value</option>
+                        }
+                    </select>
+                    @if (Model.StudentOptions.Count == 0)
+                    {
+                        <p class="section-caption">No available student for the selected subject and section.</p>
+                    }
+                </div>
+            </div>
+
+            <div class="grade-score-grid">
+                <div class="grade-score-card">
+                    <label>Prelim</label>
+                    <input type="number" name="prelim" class="form-control grade-score-input" placeholder="0.00"
+                           min="0" max="100" step="0.01" id="prelim" oninput="computeFinal()" value="@(Model.Prelim == 0 ? "" : Model.Prelim.ToString("0.00"))" />
+                    <span>30%</span>
+                </div>
+                <div class="grade-score-card">
+                    <label>Midterm</label>
+                    <input type="number" name="midterm" class="form-control grade-score-input" placeholder="0.00"
+                           min="0" max="100" step="0.01" id="midterm" oninput="computeFinal()" value="@(Model.Midterm == 0 ? "" : Model.Midterm.ToString("0.00"))" />
+                    <span>30%</span>
+                </div>
+                <div class="grade-score-card">
+                    <label>Finals</label>
+                    <input type="number" name="finals" class="form-control grade-score-input" placeholder="0.00"
+                           min="0" max="100" step="0.01" id="finals" oninput="computeFinal()" value="@(Model.Finals == 0 ? "" : Model.Finals.ToString("0.00"))" />
+                    <span>40%</span>
+                </div>
+                <div class="grade-score-card grade-final-card">
+                    <label>Final Grade</label>
+                    <input type="number" name="finalGrade" class="form-control grade-score-input" id="finalGrade"
+                           placeholder="0.00" readonly value="@(Model.FinalGrade == 0 ? "" : Model.FinalGrade.ToString("0.00"))" />
+                    <span>Auto</span>
+                </div>
+            </div>
+
+            <div class="grade-formula-note">
+                Final Grade = (Prelim x 30%) + (Midterm x 30%) + (Finals x 40%)
+            </div>
+
+            <div class="form-actions grade-actions">
+                <button type="submit" class="btn btn-primary" @(Model.StudentOptions.Count == 0 ? "disabled" : null)>Save Grade</button>
+                <a href="/Grades" class="btn btn-secondary">Cancel</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+    function computeFinal() {
+        var prelim = parseFloat(document.getElementById("prelim").value) || 0;
+        var midterm = parseFloat(document.getElementById("midterm").value) || 0;
+        var finals = parseFloat(document.getElementById("finals").value) || 0;
+        var final = (prelim * 0.30) + (midterm * 0.30) + (finals * 0.40);
+        document.getElementById("finalGrade").value = final.toFixed(2);
+    }
+</script>

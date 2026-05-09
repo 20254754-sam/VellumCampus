@@ -1,0 +1,98 @@
+@page
+@model VellumCampus.Pages.NotificationsModel
+@{
+    ViewData["Title"] = "Notifications";
+}
+
+<div class="page-wrapper">
+    <div class="page-header">
+        <h1>Notifications</h1>
+        <p>@Model.PageDescription</p>
+    </div>
+
+    @if (!string.IsNullOrEmpty(Model.SuccessMessage))
+    {
+        <div class="alert alert-success">@Model.SuccessMessage</div>
+    }
+
+    @if (!string.IsNullOrEmpty(Model.ErrorMessage))
+    {
+        <div class="alert alert-danger">@Model.ErrorMessage</div>
+    }
+
+    @if (Model.IsStudentRole && !Model.HasLinkedStudentRecord)
+    {
+        <div class="empty-state">
+            <div class="empty-icon">Alerts</div>
+            <p>Your account is not yet linked to a student record, so notifications are not available.</p>
+        </div>
+    }
+    else
+    {
+        <div class="table-wrapper">
+            <div class="table-header">
+                <div>
+                    <h2>@Model.SectionTitle</h2>
+                    <p class="section-caption">@Model.Notifications.Count total message(s)</p>
+                </div>
+                @if (Model.IsStudentRole && Model.Notifications.Count > 0)
+                {
+                    <form method="post" asp-page-handler="MarkAllRead">
+                        <button type="submit" class="btn btn-secondary btn-sm">Mark All Read</button>
+                    </form>
+                }
+            </div>
+
+            @if (Model.Notifications.Count == 0)
+            {
+                <div class="empty-state">
+                    <p>@Model.EmptyMessage</p>
+                </div>
+            }
+            else
+            {
+                <div class="notification-stack">
+                    @foreach (var item in Model.Notifications)
+                    {
+                        var isRead = Model.IsStudentRole && item.IsRead;
+                        <div class="notification-card @(isRead ? "notification-card-read" : "notification-card-unread")">
+                            <div class="notification-card-top">
+                                <div class="notification-card-meta">
+                                    <div class="notification-type-row">
+                                        <span class="badge @(isRead ? "badge-secondary" : "badge-info")">@item.Type</span>
+                                    </div>
+                                    <h3>@item.Title</h3>
+                                    <p class="section-caption">@item.CreatedAt.ToString("MMM dd, yyyy hh:mm tt")</p>
+                                </div>
+                                <div class="notification-card-status">
+                                    @if (Model.IsStudentRole && !item.IsRead)
+                                    {
+                                        <span class="badge badge-warning notification-unread-badge">Unread</span>
+                                    }
+                                    else if (!Model.IsStudentRole)
+                                    {
+                                        <span class="badge badge-warning notification-unread-badge">Action</span>
+                                    }
+                                </div>
+                            </div>
+                            <p class="notification-card-message notification-card-message-full">@item.Message</p>
+                            <div class="notification-card-footer">
+                                @if (Model.IsStudentRole && !item.IsRead)
+                                {
+                                    <form method="post" asp-page-handler="MarkRead" class="notification-action-form">
+                                        <input type="hidden" name="notificationId" value="@item.NotificationId" />
+                                        <button type="submit" class="btn btn-secondary btn-sm notification-action-button">Mark Read</button>
+                                    </form>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(item.RelatedUrl))
+                                {
+                                    <a href="@item.RelatedUrl" class="btn btn-primary btn-sm notification-action-button">Open</a>
+                                }
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    }
+</div>

@@ -1,0 +1,952 @@
+@page
+@model VellumCampus.Pages.DashboardModel
+@{
+    ViewData["Title"] = "Dashboard";
+}
+
+<div class="page-wrapper">
+    <div class="page-header">
+        <h1>Welcome, @Model.UserName</h1>
+        <p>
+            @if (Model.UserRole == "Student")
+            {
+                <text>Here is your academic progress and attendance summary.</text>
+            }
+            else if (Model.UserRole == "Faculty")
+            {
+                <text>Here are your assigned classes, alerts, and student performance updates.</text>
+            }
+            else
+            {
+                <text>Here is your system-wide academic summary and management overview.</text>
+            }
+        </p>
+    </div>
+
+    @if (!string.IsNullOrEmpty(Model.SuccessMessage))
+    {
+        <div class="alert alert-success">@Model.SuccessMessage</div>
+    }
+
+    @if (!string.IsNullOrEmpty(Model.ErrorMessage))
+    {
+        <div class="alert alert-danger">@Model.ErrorMessage</div>
+    }
+
+    <div class="glass-card announcement-shell @(Model.UserRole == "Faculty" || Model.UserRole == "Admin" ? "announcement-shell-with-side" : "")" style="margin-bottom: 1.5rem;">
+        <div class="announcement-shell-main">
+            <div class="table-header" style="padding: 0; border: 0; margin-bottom: 0.9rem;">
+                <div>
+                    <h2>Announcements</h2>
+                    <p class="section-caption">Latest updates for everyone.</p>
+                </div>
+            </div>
+
+            @if (Model.ApprovedAnnouncements.Count > 0)
+            {
+                <div class="announcement-list announcement-list-compact" id="announcementList">
+                    @for (int i = 0; i < Model.ApprovedAnnouncements.Count; i++)
+                    {
+                        var item = Model.ApprovedAnnouncements[i];
+                        var displayDate = (item.PublishedAt ?? item.CreatedAt).ToString("MMM dd, yyyy");
+                        <article class="announcement-card announcement-card-compact @(i >= 3 ? "announcement-card-hidden" : "")">
+                            <div class="announcement-card-head announcement-card-head-compact">
+                                <div class="announcement-title-only">
+                                    <h3>@item.Title</h3>
+                                </div>
+                                <div class="announcement-meta announcement-meta-compact">
+                                    <span>@displayDate</span>
+                                    <button type="button"
+                                            class="btn btn-secondary btn-sm announcement-detail-trigger"
+                                            data-announcement-id="@item.AnnouncementId"
+                                            data-announcement-title="@item.Title"
+                                            data-announcement-body="@item.Body"
+                                            data-announcement-author="@item.AuthorName"
+                                            data-announcement-role="@item.AuthorRole"
+                                            data-announcement-date="@displayDate">
+                                        View
+                                    </button>
+                                </div>
+                            </div>
+                        </article>
+                    }
+                </div>
+
+                @if (Model.ApprovedAnnouncements.Count > 3)
+                {
+                    <div class="announcement-compact-actions">
+                        <button type="button" class="btn btn-secondary btn-sm" id="toggleAnnouncementsButton" data-show-all="false">Show All Announcements</button>
+                    </div>
+                }
+            }
+            else
+            {
+                <div class="empty-state" style="padding: 1rem 0 0;">
+                    <p>No announcements have been published yet.</p>
+                </div>
+            }
+        </div>
+
+        @if (Model.UserRole == "Faculty" || Model.UserRole == "Admin")
+        {
+            <div class="announcement-shell-side">
+                <div class="announcement-side-card">
+                    <div class="announcement-side-copy">
+                        <div class="announcement-side-label">Announcement Tools</div>
+                        <h3>@(Model.UserRole == "Admin" ? "Publish a campus update" : "Send an announcement for review")</h3>
+                        <p class="section-caption announcement-side-caption">
+                            @(Model.UserRole == "Admin"
+                                ? "Admin announcements publish immediately for all users."
+                                : "Faculty announcements stay pending until admin approves them.")
+                        </p>
+                    </div>
+
+                    <div class="announcement-side-actions">
+                        <button type="button" class="btn btn-primary announcement-create-trigger">
+                            @(Model.UserRole == "Admin" ? "Create Announcement" : "Submit Announcement")
+                        </button>
+
+                        @if (Model.UserRole == "Admin" && Model.PendingAnnouncements.Count > 0)
+                        {
+                            <button type="button" class="btn btn-secondary announcement-admin-queue-trigger">
+                                Review Pending (@Model.PendingAnnouncements.Count)
+                            </button>
+                        }
+
+                        @if (Model.UserRole == "Faculty" && Model.MyAnnouncementSubmissions.Count > 0)
+                        {
+                            <button type="button" class="btn btn-secondary announcement-submissions-trigger">My Submissions</button>
+                        }
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+
+    <div id="announcementDetailModal" class="student-review-modal" aria-hidden="true">
+        <div class="student-review-backdrop" data-announcement-close="true"></div>
+        <div class="student-review-panel announcement-detail-panel" role="dialog" aria-modal="true" aria-labelledby="announcementDetailTitle">
+            <div class="student-review-header">
+                <div>
+                    <div class="student-review-label">Announcement</div>
+                    <h2 id="announcementDetailTitle">Announcement details</h2>
+                </div>
+                <button type="button" class="student-review-close" data-announcement-close="true" aria-label="Close announcement details">x</button>
+            </div>
+            <div class="announcement-detail-meta">
+                <span id="announcementDetailRole">-</span>
+                <span id="announcementDetailAuthor">-</span>
+                <span id="announcementDetailDate">-</span>
+            </div>
+            <div class="student-review-card student-review-card-wide">
+                <h3 id="announcementDetailHeading">-</h3>
+                <p class="announcement-detail-body" id="announcementDetailBody">-</p>
+            </div>
+            @if (Model.UserRole == "Admin")
+            {
+                <form method="post" asp-page-handler="DeleteAnnouncement" class="announcement-detail-actions">
+                    <input type="hidden" name="announcementId" id="announcementDeleteId" value="0" />
+                    <button type="submit" class="btn btn-danger"
+                            data-confirm="Delete this announcement?"
+                            data-confirm-title="Delete Announcement">
+                        Delete Announcement
+                    </button>
+                </form>
+            }
+        </div>
+    </div>
+
+    @if (Model.UserRole == "Faculty" || Model.UserRole == "Admin")
+    {
+        <div id="announcementCreateModal" class="student-review-modal" aria-hidden="true">
+            <div class="student-review-backdrop" data-announcement-create-close="true"></div>
+            <div class="student-review-panel announcement-detail-panel" role="dialog" aria-modal="true" aria-labelledby="announcementCreateTitle">
+                <div class="student-review-header">
+                    <div>
+                        <div class="student-review-label">Announcement</div>
+                        <h2 id="announcementCreateTitle">@(Model.UserRole == "Admin" ? "Create announcement" : "Submit announcement")</h2>
+                    </div>
+                    <button type="button" class="student-review-close" data-announcement-create-close="true" aria-label="Close announcement form">x</button>
+                </div>
+                <form method="post" asp-page-handler="PublishAnnouncement" class="announcement-form">
+                    <div class="form-group compact-form-group" style="margin: 0;">
+                        <label>Title</label>
+                        <input type="text" name="title" class="form-control compact-select" maxlength="160" required />
+                    </div>
+                    <div class="form-group compact-form-group" style="margin: 0;">
+                        <label>Message</label>
+                        <textarea name="body" class="form-control announcement-textarea" rows="5" required></textarea>
+                    </div>
+                    <div class="quick-actions-row" style="justify-content: flex-start;">
+                        <button type="submit" class="btn btn-primary">@(Model.UserRole == "Admin" ? "Publish" : "Submit for Approval")</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    }
+
+    @if (Model.UserRole == "Admin" && Model.PendingAnnouncements.Count > 0)
+    {
+        <div id="announcementAdminQueueModal" class="student-review-modal" aria-hidden="true">
+            <div class="student-review-backdrop" data-announcement-admin-queue-close="true"></div>
+            <div class="student-review-panel announcement-detail-panel announcement-queue-panel" role="dialog" aria-modal="true" aria-labelledby="announcementAdminQueueTitle">
+                <div class="student-review-header">
+                    <div>
+                        <div class="student-review-label">Announcement Queue</div>
+                        <h2 id="announcementAdminQueueTitle">Pending announcements</h2>
+                    </div>
+                    <button type="button" class="student-review-close" data-announcement-admin-queue-close="true" aria-label="Close pending announcements">x</button>
+                </div>
+                <div class="announcement-review-list">
+                    @foreach (var item in Model.PendingAnnouncements)
+                    {
+                        <details class="announcement-review-card announcement-review-card-compact">
+                            <summary class="announcement-review-summary">
+                                <div class="announcement-review-summary-copy">
+                                    <strong>@item.Title</strong>
+                                    <span class="section-caption">@item.AuthorName - @item.CreatedAt.ToString("MMM dd, yyyy")</span>
+                                </div>
+                                <span class="btn btn-secondary btn-sm announcement-review-toggle">Show Details</span>
+                            </summary>
+                            <div class="announcement-review-details">
+                                <p>@item.Body</p>
+                                <div class="request-action-stack">
+                                    <form method="post" asp-page-handler="ReviewAnnouncement">
+                                        <input type="hidden" name="announcementId" value="@item.AnnouncementId" />
+                                        <input type="hidden" name="decision" value="Approve" />
+                                        <input type="text" name="reviewerNote" class="form-control compact-select" placeholder="Optional approval note" />
+                                        <button type="submit" class="btn btn-primary btn-sm">Approve and Publish</button>
+                                    </form>
+                                    <form method="post" asp-page-handler="ReviewAnnouncement">
+                                        <input type="hidden" name="announcementId" value="@item.AnnouncementId" />
+                                        <input type="hidden" name="decision" value="Reject" />
+                                        <input type="text" name="reviewerNote" class="form-control compact-select" placeholder="Reason for rejection" />
+                                        <button type="submit" class="btn btn-danger btn-sm">Reject</button>
+                                    </form>
+                                </div>
+                            </div>
+                        </details>
+                    }
+                </div>
+            </div>
+        </div>
+    }
+
+    @if (Model.UserRole == "Faculty" && Model.MyAnnouncementSubmissions.Count > 0)
+    {
+        <div id="announcementSubmissionsModal" class="student-review-modal" aria-hidden="true">
+            <div class="student-review-backdrop" data-announcement-submissions-close="true"></div>
+            <div class="student-review-panel announcement-detail-panel" role="dialog" aria-modal="true" aria-labelledby="announcementSubmissionsTitle">
+                <div class="student-review-header">
+                    <div>
+                        <div class="student-review-label">Announcements</div>
+                        <h2 id="announcementSubmissionsTitle">My submissions</h2>
+                    </div>
+                    <button type="button" class="student-review-close" data-announcement-submissions-close="true" aria-label="Close my submissions">x</button>
+                </div>
+                <div class="announcement-review-list">
+                    @foreach (var item in Model.MyAnnouncementSubmissions)
+                    {
+                        <div class="announcement-review-card">
+                            <div class="announcement-review-title-row">
+                                <strong>@item.Title</strong>
+                                <span class="badge @(item.Status == "Published" ? "badge-success" : item.Status == "Rejected" ? "badge-danger" : "badge-warning")">@item.Status</span>
+                            </div>
+                            @if (!string.IsNullOrWhiteSpace(item.ReviewerNote))
+                            {
+                                <div class="request-note-card">
+                                    <span class="request-note-label">Admin Note</span>
+                                    <p>@item.ReviewerNote</p>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    }
+
+    <script>
+        (function () {
+            var toggleButton = document.getElementById("toggleAnnouncementsButton");
+            var hiddenCards = document.querySelectorAll(".announcement-card-hidden");
+
+            if (toggleButton) {
+                toggleButton.addEventListener("click", function () {
+                    var showAll = toggleButton.getAttribute("data-show-all") === "true";
+                    hiddenCards.forEach(function (card) {
+                        card.classList.toggle("announcement-card-visible", !showAll);
+                    });
+                    toggleButton.setAttribute("data-show-all", showAll ? "false" : "true");
+                    toggleButton.textContent = showAll ? "Show All Announcements" : "Show Less";
+                });
+            }
+
+            var modal = document.getElementById("announcementDetailModal");
+            if (!modal) return;
+
+            var heading = document.getElementById("announcementDetailHeading");
+            var detailBody = document.getElementById("announcementDetailBody");
+            var author = document.getElementById("announcementDetailAuthor");
+            var role = document.getElementById("announcementDetailRole");
+            var date = document.getElementById("announcementDetailDate");
+            var deleteId = document.getElementById("announcementDeleteId");
+            var lastTrigger = null;
+            var createModal = document.getElementById("announcementCreateModal");
+            var createTrigger = document.querySelector(".announcement-create-trigger");
+            var submissionsModal = document.getElementById("announcementSubmissionsModal");
+            var submissionsTrigger = document.querySelector(".announcement-submissions-trigger");
+            var adminQueueModal = document.getElementById("announcementAdminQueueModal");
+            var adminQueueTrigger = document.querySelector(".announcement-admin-queue-trigger");
+
+            function openModal(trigger) {
+                lastTrigger = trigger;
+                if (deleteId) {
+                    deleteId.value = trigger.dataset.announcementId || "0";
+                }
+                heading.textContent = trigger.dataset.announcementTitle || "-";
+                detailBody.textContent = trigger.dataset.announcementBody || "-";
+                author.textContent = trigger.dataset.announcementAuthor || "-";
+                role.textContent = trigger.dataset.announcementRole || "-";
+                date.textContent = trigger.dataset.announcementDate || "-";
+                modal.classList.add("is-open");
+                modal.setAttribute("aria-hidden", "false");
+                document.body.classList.add("modal-open");
+                document.body.classList.add("announcement-overlay-open");
+            }
+
+            function closeModal() {
+                modal.classList.remove("is-open");
+                modal.setAttribute("aria-hidden", "true");
+                document.body.classList.remove("modal-open");
+                document.body.classList.remove("announcement-overlay-open");
+                if (lastTrigger) {
+                    lastTrigger.focus();
+                }
+            }
+
+            function openCreateModal() {
+                if (!createModal) return;
+                createModal.classList.add("is-open");
+                createModal.setAttribute("aria-hidden", "false");
+                document.body.classList.add("modal-open");
+            }
+
+            function closeCreateModal() {
+                if (!createModal) return;
+                createModal.classList.remove("is-open");
+                createModal.setAttribute("aria-hidden", "true");
+                document.body.classList.remove("modal-open");
+            }
+
+            if (createTrigger) {
+                createTrigger.addEventListener("click", openCreateModal);
+            }
+
+            function openSubmissionsModal() {
+                if (!submissionsModal) return;
+                submissionsModal.classList.add("is-open");
+                submissionsModal.setAttribute("aria-hidden", "false");
+                document.body.classList.add("modal-open");
+            }
+
+            function closeSubmissionsModal() {
+                if (!submissionsModal) return;
+                submissionsModal.classList.remove("is-open");
+                submissionsModal.setAttribute("aria-hidden", "true");
+                document.body.classList.remove("modal-open");
+            }
+
+            if (submissionsTrigger) {
+                submissionsTrigger.addEventListener("click", openSubmissionsModal);
+            }
+
+            function openAdminQueueModal() {
+                if (!adminQueueModal) return;
+                adminQueueModal.classList.add("is-open");
+                adminQueueModal.setAttribute("aria-hidden", "false");
+                document.body.classList.add("modal-open");
+            }
+
+            function closeAdminQueueModal() {
+                if (!adminQueueModal) return;
+                adminQueueModal.classList.remove("is-open");
+                adminQueueModal.setAttribute("aria-hidden", "true");
+                document.body.classList.remove("modal-open");
+            }
+
+            if (adminQueueTrigger) {
+                adminQueueTrigger.addEventListener("click", openAdminQueueModal);
+            }
+
+            document.addEventListener("click", function (event) {
+                var trigger = event.target.closest(".announcement-detail-trigger");
+                if (trigger) {
+                    openModal(trigger);
+                    return;
+                }
+
+                if (event.target.closest("[data-announcement-close='true']")) {
+                    closeModal();
+                }
+
+                if (event.target.closest("[data-announcement-create-close='true']")) {
+                    closeCreateModal();
+                }
+
+                if (event.target.closest("[data-announcement-submissions-close='true']")) {
+                    closeSubmissionsModal();
+                }
+
+                if (event.target.closest("[data-announcement-admin-queue-close='true']")) {
+                    closeAdminQueueModal();
+                }
+            });
+
+            document.addEventListener("keydown", function (event) {
+                if (event.key === "Escape" && modal.classList.contains("is-open")) {
+                    closeModal();
+                }
+
+                if (createModal && event.key === "Escape" && createModal.classList.contains("is-open")) {
+                    closeCreateModal();
+                }
+
+                if (submissionsModal && event.key === "Escape" && submissionsModal.classList.contains("is-open")) {
+                    closeSubmissionsModal();
+                }
+
+                if (adminQueueModal && event.key === "Escape" && adminQueueModal.classList.contains("is-open")) {
+                    closeAdminQueueModal();
+                }
+            });
+        })();
+    </script>
+
+    @if (Model.UserRole == "Student")
+    {
+        @if (!Model.HasLinkedStudentRecord || Model.StudentProfile == null)
+        {
+            <div class="empty-state">
+                <div class="empty-icon">Student</div>
+                <p>Your login works, but this account is not yet linked to a student record. Ask a faculty member or administrator to create a student record with the same email address you used to log in.</p>
+            </div>
+        }
+        else
+        {
+            <div class="stats-grid student-dashboard-stats">
+                <div class="stat-card">
+                    <div class="stat-number">@Model.StudentSubjectCount</div>
+                    <div class="stat-label">Enrolled Subjects</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-number">@Model.StudentPresentCount</div>
+                    <div class="stat-label">Present Records</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-number">@Model.StudentAbsentCount</div>
+                    <div class="stat-label">Absent Records</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-number">@Model.StudentAverageGrade.ToString("0.00")</div>
+                    <div class="stat-label">Average Grade</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-number">@Model.StudentPendingTaskCount</div>
+                    <div class="stat-label">Pending Tasks</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-number">@Model.StudentUnreadNotificationCount</div>
+                    <div class="stat-label">Unread Notifications</div>
+                </div>
+            </div>
+
+            <div class="glass-card student-profile-card" style="margin-bottom: 1.5rem;">
+                <div class="profile-summary-header">
+                    <div class="profile-avatar-badge" aria-hidden="true">
+                        <img src="~/images/profile-avatar.png" alt="" />
+                    </div>
+                    <div>
+                        <h2 class="student-profile-title">Student Profile</h2>
+                        <p class="profile-summary-copy">@Model.UserName</p>
+                    </div>
+                </div>
+                <div class="student-profile-grid">
+                    <div class="student-profile-item">
+                        <strong>Student No.</strong>
+                        <span>@Model.StudentProfile.StudentNumber</span>
+                    </div>
+                    <div class="student-profile-item">
+                        <strong>Course</strong>
+                        <span>@Model.StudentProfile.Course</span>
+                    </div>
+                    <div class="student-profile-item">
+                        <strong>Year Level</strong>
+                        <span>@Model.StudentProfile.YearLevel</span>
+                    </div>
+                    <div class="student-profile-item">
+                        <strong>Status</strong>
+                        <span>@Model.StudentProfile.Status</span>
+                    </div>
+                    <div class="student-profile-item student-profile-item-wide">
+                        <strong>Email</strong>
+                        <span>@Model.StudentProfile.Email</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="glass-card" style="margin-bottom: 1.5rem;">
+                <div class="table-header" style="padding: 0; border: 0; margin-bottom: 1rem;">
+                    <div>
+                        <h2>Student Tools</h2>
+                        <p class="section-caption">Open the new student workflow pages directly from your dashboard.</p>
+                    </div>
+                </div>
+                <div class="quick-actions-row dashboard-tools-row" style="justify-content:flex-start;">
+                    <a href="/Tasks" class="btn btn-primary dashboard-tool-compact">Open Tasks</a>
+                    <a href="/Notifications" class="btn btn-secondary dashboard-tool-compact">View Notifications</a>
+                    <a href="/EnrollmentRequests" class="btn btn-secondary dashboard-tool-compact">Request Subject</a>
+                </div>
+            </div>
+
+            <div class="table-wrapper" style="margin-bottom: 1.5rem;">
+                <div class="table-header">
+                    <div>
+                        <h2>Recent Notifications</h2>
+                        <p class="section-caption">Latest updates for your account.</p>
+                    </div>
+                    <a href="/Notifications" class="btn btn-secondary btn-sm">Open All</a>
+                </div>
+                @if (Model.RecentNotifications.Count > 0)
+                {
+                    <div class="notification-stack notification-stack-compact">
+                        @foreach (var note in Model.RecentNotifications)
+                        {
+                            var hasRelatedUrl = !string.IsNullOrWhiteSpace(note.RelatedUrl);
+                            var isAnnouncementNotification = string.Equals(note.Type, "Announcement", StringComparison.OrdinalIgnoreCase);
+                            @if (isAnnouncementNotification)
+                            {
+                                <button type="button"
+                                        class="notification-card-link announcement-detail-trigger"
+                                        data-announcement-id="0"
+                                        data-announcement-title="@note.Title"
+                                        data-announcement-body="@note.Message"
+                                        data-announcement-author="Recent Notifications"
+                                        data-announcement-role="@note.Type"
+                                        data-announcement-date="@note.CreatedAt.ToString("MMM dd, yyyy")">
+                                    <div class="notification-card @(note.IsRead ? "notification-card-read" : "notification-card-unread")">
+                                        <div class="notification-card-top">
+                                            <div class="notification-card-meta">
+                                                <div class="notification-type-row">
+                                                    <span class="badge @(note.IsRead ? "badge-secondary" : "badge-info")">@note.Type</span>
+                                                </div>
+                                                <h3>@note.Title</h3>
+                                                <p class="section-caption">@note.CreatedAt.ToString("MMM dd, yyyy hh:mm tt")</p>
+                                            </div>
+                                            <span class="notification-card-action">Open</span>
+                                        </div>
+                                        <p class="notification-card-message">@note.Message</p>
+                                    </div>
+                                </button>
+                            }
+                            else if (hasRelatedUrl)
+                            {
+                                <a href="@note.RelatedUrl" class="notification-card-link" data-preserve-scroll-link="true">
+                                    <div class="notification-card @(note.IsRead ? "notification-card-read" : "notification-card-unread")">
+                                        <div class="notification-card-top">
+                                            <div class="notification-card-meta">
+                                                <div class="notification-type-row">
+                                                    <span class="badge @(note.IsRead ? "badge-secondary" : "badge-info")">@note.Type</span>
+                                                </div>
+                                                <h3>@note.Title</h3>
+                                                <p class="section-caption">@note.CreatedAt.ToString("MMM dd, yyyy hh:mm tt")</p>
+                                            </div>
+                                            <span class="notification-card-action">Open</span>
+                                        </div>
+                                        <p class="notification-card-message">@note.Message</p>
+                                    </div>
+                                </a>
+                            }
+                            else
+                            {
+                                <div class="notification-card @(note.IsRead ? "notification-card-read" : "notification-card-unread")">
+                                    <div class="notification-card-top">
+                                        <div class="notification-card-meta">
+                                            <div class="notification-type-row">
+                                                <span class="badge @(note.IsRead ? "badge-secondary" : "badge-info")">@note.Type</span>
+                                            </div>
+                                            <h3>@note.Title</h3>
+                                            <p class="section-caption">@note.CreatedAt.ToString("MMM dd, yyyy hh:mm tt")</p>
+                                        </div>
+                                    </div>
+                                    <p class="notification-card-message">@note.Message</p>
+                                </div>
+                            }
+                        }
+                    </div>
+                }
+                else
+                {
+                    <div class="empty-state">
+                        <p>No notifications yet.</p>
+                    </div>
+                }
+            </div>
+
+            <div class="glass-card" style="margin-bottom: 1.5rem;">
+                <div class="table-header" style="padding: 0; border: 0; margin-bottom: 1rem;">
+                    <h2>Subject Overview</h2>
+                </div>
+                <div class="quick-actions-row" style="justify-content:flex-start; margin-bottom: 1rem;">
+                    <a href="/EnrollmentRequests" class="btn btn-primary">Request Subject</a>
+                    <a href="/Tasks" class="btn btn-secondary">Open Tasks</a>
+                </div>
+                @if (Model.StudentSubjects.Count > 0)
+                {
+                    <form method="get" style="display:grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.8rem; align-items: end;">
+                        <div class="form-group" style="margin: 0;">
+                            <label>Select Subject</label>
+                            <select name="subjectId" class="form-control">
+                                @foreach (var subject in Model.StudentSubjects)
+                                {
+                                    <option value="@subject.SubjectId" selected="@(subject.SubjectId == Model.SelectedSubjectId)">
+                                        @(string.IsNullOrWhiteSpace(subject.Section)
+                                            ? $"{subject.SubjectCode} - {subject.SubjectName}"
+                                            : $"{subject.SubjectCode} - {subject.SubjectName} ({subject.Section})")
+                                    </option>
+                                }
+                            </select>
+                        </div>
+                        <button type="submit" class="btn btn-primary">View Subject</button>
+                    </form>
+
+                    <div class="stats-grid student-subject-stats" style="margin-top: 1.2rem; margin-bottom: 0;">
+                        <div class="stat-card">
+                            <div class="stat-number">@Model.SelectedSubjectPresentCount</div>
+                            <div class="stat-label">Present in @Model.SelectedSubjectName</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-number">@Model.SelectedSubjectAbsentCount</div>
+                            <div class="stat-label">Absent in @Model.SelectedSubjectName</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-number">@Model.SelectedSubjectAverageGrade.ToString("0.00")</div>
+                            <div class="stat-label">Average in @Model.SelectedSubjectName</div>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <div class="empty-state" style="padding: 1rem 0 0;">
+                        <p>No subjects are linked to this account yet.</p>
+                    </div>
+                }
+            </div>
+
+            <div class="table-wrapper">
+                <div class="table-header">
+                    <h2>My Grades</h2>
+                </div>
+                @if (Model.StudentGrades.Count > 0)
+                {
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Subject</th>
+                                <th>Prelim</th>
+                                <th>Midterm</th>
+                                <th>Finals</th>
+                                <th>Final Grade</th>
+                                <th>Remarks</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var grade in Model.StudentGrades)
+                            {
+                                <tr>
+                                    <td>@grade.SubjectCode - @grade.SubjectName</td>
+                                    <td>@grade.Prelim.ToString("0.00")</td>
+                                    <td>@grade.Midterm.ToString("0.00")</td>
+                                    <td>@grade.Finals.ToString("0.00")</td>
+                                    <td><strong>@grade.FinalGrade.ToString("0.00")</strong></td>
+                                    <td>
+                                        @if (grade.Remarks == "Passed")
+                                        {
+                                            <span class="badge badge-success">Passed</span>
+                                        }
+                                        else if (grade.Remarks == "Failed")
+                                        {
+                                            <span class="badge badge-danger">Failed</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge badge-warning">@grade.Remarks</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+                else
+                {
+                    <div class="empty-state">
+                        <p>No grades are available yet for this account.</p>
+                    </div>
+                }
+            </div>
+        }
+    }
+    else if (Model.UserRole == "Faculty")
+    {
+        <div class="stats-grid compact-stats-grid">
+            <div class="stat-card stat-card-left">
+                <div class="stat-number">@Model.AssignedClassesCount</div>
+                <div class="stat-label">Assigned Classes</div>
+            </div>
+            <div class="stat-card stat-card-left">
+                <div class="stat-number">@Model.FacultyStudentCount</div>
+                <div class="stat-label">Tracked Students</div>
+            </div>
+            <div class="stat-card stat-card-left">
+                <div class="stat-number">@Model.MissingGradeAlerts</div>
+                <div class="stat-label">Missing Grade Alerts</div>
+            </div>
+            <div class="stat-card stat-card-left">
+                <div class="stat-number">@Model.MissingAttendanceAlerts</div>
+                <div class="stat-label">Missing Attendance Alerts</div>
+            </div>
+        </div>
+
+        <div class="dashboard-band" style="margin-bottom: 1.5rem;">
+            <div class="glass-card dashboard-feature-card">
+                <div>
+                    <div class="eyebrow-label">Quick Actions</div>
+                    <h2 class="dashboard-feature-title">Keep today’s class work moving.</h2>
+                    <p class="section-caption">Jump into the pages you’re most likely to update during class.</p>
+                </div>
+                <div class="quick-actions-row">
+                    <a href="/EnrollmentRequests" class="btn btn-primary">Review Requests</a>
+                    <a href="/Grades/AddGrade" class="btn btn-primary">Add Grade</a>
+                    <a href="/Students" class="btn btn-secondary">Manage Students</a>
+                    <a href="/Reports" class="btn btn-secondary">View Reports</a>
+                </div>
+            </div>
+        </div>
+
+        <div class="table-wrapper">
+            <div class="table-header">
+                <div>
+                    <h2>My Subjects and Students</h2>
+                    <p class="section-caption">Open a subject to see only the students enrolled in that class.</p>
+                </div>
+                <a href="/Students" class="btn btn-secondary btn-sm">View All</a>
+            </div>
+
+            @if (Model.SubjectSummaries.Count > 0)
+            {
+                <div class="dashboard-subject-stack">
+                    @foreach (var subject in Model.SubjectSummaries)
+                    {
+                        bool isSelected = subject.SubjectId == Model.SelectedSubjectId;
+                        <div class="dashboard-subject-panel">
+                            <a href="@(isSelected ? "/Dashboard" : $"/Dashboard?subjectId={subject.SubjectId}")" class="dashboard-subject-link" data-preserve-scroll-link="true">
+                                <div>
+                                    <h3>@subject.SubjectCode - @subject.SubjectName</h3>
+                                    <p class="section-caption">Click to @(isSelected ? "hide" : "view") the students enrolled in this subject.</p>
+                                </div>
+                                <div class="dashboard-subject-meta">
+                                    <span class="badge badge-info">@subject.StudentCount student(s)</span>
+                                    @if (isSelected)
+                                    {
+                                        <span class="badge badge-success">Shown</span>
+                                    }
+                                </div>
+                            </a>
+
+                            @if (isSelected)
+                            {
+                                <div class="dashboard-subject-body">
+                                    @if (Model.SelectedFacultySubjectStudents.Count > 0)
+                                    {
+                                        <table>
+                                            <thead>
+                                                <tr>
+                                                    <th>Student No.</th>
+                                                    <th>Name</th>
+                                                    <th>Course</th>
+                                                    <th>Year</th>
+                                                    <th>Section</th>
+                                                    <th>Status</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                @foreach (var s in Model.SelectedFacultySubjectStudents)
+                                                {
+                                                    <tr>
+                                                        <td>@s.StudentNumber</td>
+                                                        <td>@s.FullName</td>
+                                                        <td>@s.Course</td>
+                                                        <td>Year @s.YearLevel</td>
+                                                        <td>@s.Section</td>
+                                                        <td>
+                                                            @if (s.Status == "Active")
+                                                            {
+                                                                <span class="badge badge-success">Active</span>
+                                                            }
+                                                            else
+                                                            {
+                                                                <span class="badge badge-warning">@s.Status</span>
+                                                            }
+                                                        </td>
+                                                    </tr>
+                                                }
+                                            </tbody>
+                                        </table>
+                                    }
+                                    else
+                                    {
+                                        <div class="empty-state">
+                                            <p>No students are linked to this subject yet.</p>
+                                        </div>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+            else
+            {
+                <div class="empty-state">
+                    <p>No assigned subjects found.</p>
+                </div>
+            }
+        </div>
+    }
+    else
+    {
+        <div class="stats-grid compact-stats-grid">
+            <div class="stat-card stat-card-left">
+                <div class="stat-number">@Model.TotalStudents</div>
+                <div class="stat-label">Total Students</div>
+            </div>
+            <div class="stat-card stat-card-left">
+                <div class="stat-number">@Model.TotalFaculty</div>
+                <div class="stat-label">Total Faculty</div>
+            </div>
+            <div class="stat-card stat-card-left">
+                <div class="stat-number">@Model.TotalSubjects</div>
+                <div class="stat-label">Total Classes</div>
+            </div>
+            <div class="stat-card stat-card-left">
+                <div class="stat-number">@Model.PendingEnrollmentEncodes</div>
+                <div class="stat-label">Pending Encodes</div>
+            </div>
+        </div>
+
+        <div class="dashboard-band" style="margin-bottom: 1.5rem;">
+            <div class="glass-card dashboard-feature-card">
+                <div>
+                    <div class="eyebrow-label">Quick Actions</div>
+                    <h2 class="dashboard-feature-title">Run the system from one place.</h2>
+                    <p class="section-caption">Create accounts, encode approved requests, manage subjects, and open reports without hopping around.</p>
+                </div>
+                <div class="quick-actions-row">
+                    <a href="/Register" class="btn btn-primary">Create Account</a>
+                    <a href="/EnrollmentRequests" class="btn btn-secondary">Encode Requests</a>
+                    <a href="/Subjects" class="btn btn-secondary">Manage Subjects</a>
+                    <a href="/Reports" class="btn btn-secondary">View Reports</a>
+                </div>
+            </div>
+        </div>
+
+        <div class="dashboard-split-grid">
+            <div class="table-wrapper">
+                <div class="table-header">
+                    <div>
+                        <h2>Subject Overview</h2>
+                        <p class="section-caption">How subjects are currently populated across the system.</p>
+                    </div>
+                </div>
+                @if (Model.SubjectSummaries.Count > 0)
+                {
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Subject</th>
+                                <th>Students Linked</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var subject in Model.SubjectSummaries)
+                            {
+                                <tr>
+                                    <td>@subject.SubjectCode - @subject.SubjectName</td>
+                                    <td>@subject.StudentCount</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+                else
+                {
+                    <div class="empty-state">
+                        <p>No subjects found yet.</p>
+                    </div>
+                }
+            </div>
+
+            <div class="table-wrapper">
+                <div class="table-header">
+                    <div>
+                        <h2>Recent Students</h2>
+                        <p class="section-caption">Most recent student records added to the system.</p>
+                    </div>
+                    <a href="/Students" class="btn btn-secondary btn-sm">View All</a>
+                </div>
+                @if (Model.RecentStudents.Count > 0)
+                {
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Student No.</th>
+                                <th>Name</th>
+                                <th>Course</th>
+                                <th>Year</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var s in Model.RecentStudents)
+                            {
+                                <tr>
+                                    <td>@s.StudentNumber</td>
+                                    <td>@s.FullName</td>
+                                    <td>@s.Course</td>
+                                    <td>Year @s.YearLevel</td>
+                                    <td>
+                                        @if (s.Status == "Active")
+                                        {
+                                            <span class="badge badge-success">Active</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge badge-warning">@s.Status</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+                else
+                {
+                    <div class="empty-state">
+                        <p>No students yet. Create a student account first from the Accounts page.</p>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+</div>

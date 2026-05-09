@@ -1,0 +1,100 @@
+@page
+@model VellumCampus.Pages.SubjectsModel
+@{
+    ViewData["Title"] = "Subjects";
+}
+
+<div class="page-wrapper">
+    <div class="page-header">
+        <h1>Subject Management</h1>
+        <p>Manage subjects and faculty assignments. Student requests use the fixed sections IDA1, IDA2, and IDA3 for every subject.</p>
+    </div>
+
+    @if (!string.IsNullOrEmpty(Model.SuccessMessage))
+    {
+        <div class="alert alert-success">@Model.SuccessMessage</div>
+    }
+
+    <!-- Add Subject Form -->
+    <div class="glass-card" style="margin-bottom: 1.5rem;">
+        <div class="form-title" style="font-size: 1rem; margin-bottom: 1rem;">Add New Subject</div>
+
+        @if (!string.IsNullOrEmpty(Model.ErrorMessage))
+        {
+            <div class="alert alert-danger">@Model.ErrorMessage</div>
+        }
+
+        <form method="post" asp-page-handler="Add">
+            <div class="form-row">
+                <div class="form-group" style="margin: 0;">
+                    <label>Subject Code</label>
+                    <input type="text" name="subjectCode" class="form-control" placeholder="e.g. DBMWEB1" required />
+                </div>
+                <div class="form-group" style="margin: 0;">
+                    <label>Subject Name</label>
+                    <input type="text" name="subjectName" class="form-control" placeholder="e.g. Database Management" required />
+                </div>
+                <div class="form-group" style="margin: 0;">
+                    <label>Assign Faculty</label>
+                    <select name="facultyId" class="form-control">
+                        <option value="0">-- None --</option>
+                        @foreach (var f in Model.FacultyOptions)
+                        {
+                            <option value="@f.Key">@f.Value</option>
+                        }
+                    </select>
+                </div>
+            </div>
+            <div style="margin-top: 1rem;">
+                <button type="submit" class="btn btn-primary">Add Subject</button>
+            </div>
+        </form>
+    </div>
+
+    <!-- Subjects Table -->
+    <div class="table-wrapper">
+        <div class="table-header">
+            <h2>All Subjects (@Model.SubjectList.Count)</h2>
+        </div>
+
+        @if (Model.SubjectList.Count > 0)
+        {
+            <table>
+                <thead>
+                    <tr>
+                        <th>Subject Code</th>
+                        <th>Subject Name</th>
+                        <th>Faculty</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var sub in Model.SubjectList)
+                    {
+                        <tr>
+                            <td><span class="badge badge-info">@sub.SubjectCode</span></td>
+                            <td>@sub.SubjectName</td>
+                            <td>@(string.IsNullOrEmpty(sub.FacultyName) ? "Unassigned" : sub.FacultyName)</td>
+                            <td>
+                                <form method="post" asp-page-handler="Delete" asp-route-id="@sub.SubjectId" style="display:inline">
+                                    <button type="submit" class="btn btn-danger btn-sm"
+                                            data-confirm="Delete subject @sub.SubjectCode?"
+                                            data-confirm-title="Delete Subject">
+                                        Delete
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+        else
+        {
+            <div class="empty-state">
+                <div class="empty-icon">📚</div>
+                <p>No subjects yet. Add one above.</p>
+            </div>
+        }
+    </div>
+</div>

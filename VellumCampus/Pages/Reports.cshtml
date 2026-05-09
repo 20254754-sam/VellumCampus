@@ -1,0 +1,202 @@
+@page
+@model VellumCampus.Pages.ReportsModel
+@{
+    ViewData["Title"] = "Reports";
+}
+
+<div class="page-wrapper">
+    <div class="page-header">
+        <h1>Reports</h1>
+        <p>View academic performance summaries and attendance reports.</p>
+    </div>
+
+    @if (Model.SubjectOptions.Count > 0)
+    {
+        <div class="glass-card compact-filter-card" style="margin-bottom: 1.25rem;">
+            <form method="get" class="grade-filter-grid" data-preserve-scroll="true">
+                <div class="form-group compact-form-group" style="margin: 0;">
+                    <label>Subject</label>
+                    <select name="subjectId" class="form-control compact-select" onchange="this.form.submit()">
+                        @foreach (var subject in Model.SubjectOptions)
+                        {
+                            <option value="@subject.Key" selected="@(Model.SelectedSubjectId == subject.Key ? "selected" : null)">@subject.Value</option>
+                        }
+                    </select>
+                </div>
+                <div class="form-group compact-form-group" style="margin: 0;">
+                    <label>Section</label>
+                    <select name="section" class="form-control compact-select" onchange="this.form.submit()">
+                        @if (Model.SectionOptions.Count == 0)
+                        {
+                            <option value="">All Sections</option>
+                        }
+                        else
+                        {
+                            @foreach (var sectionName in Model.SectionOptions)
+                            {
+                                <option value="@sectionName" selected="@(Model.SelectedSection == sectionName ? "selected" : null)">@sectionName</option>
+                            }
+                        }
+                    </select>
+                </div>
+                <div class="compact-action-cell">
+                    <button type="submit" class="btn btn-primary">View Report</button>
+                </div>
+            </form>
+        </div>
+    }
+
+    <div class="stats-grid compact-stats-grid" style="margin-bottom: 2rem;">
+        <div class="stat-card stat-card-left">
+            <div class="stat-icon stat-icon-label">PASS</div>
+            <div class="stat-number">@Model.PassedCount</div>
+            <div class="stat-label">Students Passed</div>
+        </div>
+        <div class="stat-card stat-card-left">
+            <div class="stat-icon stat-icon-label">FAIL</div>
+            <div class="stat-number">@Model.FailedCount</div>
+            <div class="stat-label">Students Failed</div>
+        </div>
+        <div class="stat-card stat-card-left">
+            <div class="stat-icon stat-icon-label">AVG</div>
+            <div class="stat-number">@Model.ClassAverage.ToString("0.00")</div>
+            <div class="stat-label">Class Average</div>
+        </div>
+        <div class="stat-card stat-card-left">
+            <div class="stat-icon stat-icon-label">RISK</div>
+            <div class="stat-number">@Model.HighAbsenceCount</div>
+            <div class="stat-label">High Absences (3+)</div>
+        </div>
+    </div>
+
+    <div class="table-wrapper" style="margin-bottom: 1.5rem;">
+        <div class="table-header">
+            <div>
+                <h2>Grade Summary Report</h2>
+                <p class="section-caption">Use this view to scan finalized grades for the selected subject and section.</p>
+            </div>
+            <div class="table-toolbar">
+                <input type="text" id="gradeSearch" class="search-bar" placeholder="Search student..." oninput="filterGrades()" />
+            </div>
+        </div>
+
+        @if (Model.GradeReport.Count > 0)
+        {
+            <table id="gradeReportTable">
+                <thead>
+                    <tr>
+                        <th>Student No.</th>
+                        <th>Student Name</th>
+                        <th>Subject</th>
+                        <th>Prelim</th>
+                        <th>Midterm</th>
+                        <th>Finals</th>
+                        <th>Final Grade</th>
+                        <th>Remarks</th>
+                        @if (Model.UserRole == "Admin")
+                        {
+                            <th>Actions</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var g in Model.GradeReport)
+                    {
+                        <tr>
+                            <td>@g.StudentNumber</td>
+                            <td>@g.StudentName</td>
+                            <td>@g.SubjectCode</td>
+                            <td>@g.Prelim.ToString("0.00")</td>
+                            <td>@g.Midterm.ToString("0.00")</td>
+                            <td>@g.Finals.ToString("0.00")</td>
+                            <td><strong>@g.FinalGrade.ToString("0.00")</strong></td>
+                            <td>
+                                @if (g.Remarks == "Passed")
+                                {
+                                    <span class="badge badge-success">Passed</span>
+                                }
+                                else
+                                {
+                                    <span class="badge badge-danger">Failed</span>
+                                }
+                            </td>
+                            @if (Model.UserRole == "Admin")
+                            {
+                                <td>
+                                    <a href="/Grades/EditGrade?id=@g.GradeId&returnPage=Reports&subjectId=@Model.SelectedSubjectId&section=@Model.SelectedSection" class="btn btn-secondary btn-sm">Edit</a>
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+        else
+        {
+            <div class="empty-state">
+                <p>No finalized grade records found for the selected subject and section.</p>
+            </div>
+        }
+    </div>
+
+    <div class="table-wrapper">
+        <div class="table-header">
+            <div>
+                <h2>Attendance Risk Report</h2>
+                <p class="section-caption">Students with repeated absences in the selected subject and section who may need follow-up.</p>
+            </div>
+        </div>
+
+        @if (Model.AbsenceSummary.Count > 0)
+        {
+            <table>
+                <thead>
+                    <tr>
+                        <th>Student No.</th>
+                        <th>Student Name</th>
+                        <th>Subject</th>
+                        <th>Total Absences</th>
+                        <th>Risk Level</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var a in Model.AbsenceSummary)
+                    {
+                        <tr>
+                            <td>@a.StudentNumber</td>
+                            <td>@a.StudentName</td>
+                            <td>@a.SubjectName</td>
+                            <td><strong>@a.AbsenceCount</strong></td>
+                            <td>
+                                @if (a.AbsenceCount >= 6)
+                                {
+                                    <span class="badge badge-danger">High Risk</span>
+                                }
+                                else
+                                {
+                                    <span class="badge badge-warning">At Risk</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+        else
+        {
+            <div class="empty-state">
+                <p>No students with 3 or more absences in the selected subject and section.</p>
+            </div>
+        }
+    </div>
+</div>
+
+<script>
+    function filterGrades() {
+        var input = document.getElementById("gradeSearch").value.toLowerCase();
+        var rows = document.querySelectorAll("#gradeReportTable tbody tr");
+        rows.forEach(function(row) {
+            row.style.display = row.innerText.toLowerCase().includes(input) ? "" : "none";
+        });
+    }
+</script>

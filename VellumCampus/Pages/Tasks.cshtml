@@ -1,0 +1,1040 @@
+@page
+@model VellumCampus.Pages.TasksModel
+@{
+    ViewData["Title"] = "Tasks";
+}
+
+<div class="page-wrapper">
+    <div class="page-header">
+        <h1>Tasks & Submissions</h1>
+        <p>
+            @if (Model.UserRole == "Student")
+            {
+                <text>Review your class tasks, upload your work, and keep your attendance updated through on-time submissions.</text>
+            }
+            else
+            {
+                <text>Create subject tasks, review student work, and track completion across your classes.</text>
+            }
+        </p>
+    </div>
+
+    @if (!string.IsNullOrEmpty(Model.SuccessMessage))
+    {
+        <div class="alert alert-success">@Model.SuccessMessage</div>
+    }
+
+    @if (!string.IsNullOrEmpty(Model.ErrorMessage))
+    {
+        <div class="alert alert-danger">@Model.ErrorMessage</div>
+    }
+
+    @if (Model.UserRole == "Student")
+    {
+        @if (!Model.HasLinkedStudentRecord)
+        {
+            <div class="empty-state">
+                <div class="empty-icon">Tasks</div>
+                <p>Your account is not yet linked to a student record, so task submissions are not available.</p>
+            </div>
+        }
+        else if (Model.StudentSubjects.Count == 0)
+        {
+            <div class="empty-state">
+                <div class="empty-icon">Tasks</div>
+                <p>You are not enrolled in any subject yet.</p>
+            </div>
+        }
+        else
+        {
+            <div class="student-task-browser">
+                <aside class="glass-card task-subject-sidebar">
+                    <div class="table-header" style="padding: 0; border: 0; margin-bottom: 1rem;">
+                        <div>
+                            <h2>My Subjects</h2>
+                            <p class="section-caption">Choose a subject to view the tasks given by your professor.</p>
+                        </div>
+                    </div>
+                    <div class="task-subject-list" role="tablist" aria-label="Enrolled subjects">
+                        @for (int i = 0; i < Model.StudentSubjects.Count; i++)
+                        {
+                            var subject = Model.StudentSubjects[i];
+                            var tabId = $"task-subject-tab-{subject.SubjectId}-{i}";
+                            var panelId = $"task-subject-panel-{subject.SubjectId}-{i}";
+                            <button type="button"
+                                    id="@tabId"
+                                    class="task-subject-button @(i == 0 ? "is-active" : "")"
+                                    data-task-subject-target="@panelId"
+                                    role="tab"
+                                    aria-selected="@(i == 0 ? "true" : "false")"
+                                    aria-controls="@panelId">
+                                <span class="task-subject-code">@subject.SubjectCode</span>
+                                <span class="task-subject-copy">
+                                    <strong>@subject.SubjectName</strong>
+                                    <small>@(string.IsNullOrWhiteSpace(subject.Section) ? "All Sections" : $"Section {subject.Section}")</small>
+                                </span>
+                                <span class="task-subject-count">@subject.TaskCount</span>
+                            </button>
+                        }
+                    </div>
+                </aside>
+
+                <div class="task-subject-panels">
+                    <div class="glass-card task-summary-strip">
+                        <div class="task-summary-chip">
+                            <span class="task-summary-value">@Model.PendingTaskCount</span>
+                            <span class="task-summary-label">To Do</span>
+                        </div>
+                        <div class="task-summary-chip">
+                            <span class="task-summary-value">@Model.DueTodayCount</span>
+                            <span class="task-summary-label">Due Today</span>
+                        </div>
+                        <div class="task-summary-chip">
+                            <span class="task-summary-value">@Model.DueThisWeekCount</span>
+                            <span class="task-summary-label">This Week</span>
+                        </div>
+                        <div class="task-summary-chip">
+                            <span class="task-summary-value">@Model.DueNextWeekCount</span>
+                            <span class="task-summary-label">Next Week</span>
+                        </div>
+                        <div class="task-summary-chip">
+                            <span class="task-summary-value">@Model.DueLaterCount</span>
+                            <span class="task-summary-label">Later</span>
+                        </div>
+                        <div class="task-summary-chip">
+                            <span class="task-summary-value">@Model.NoDueDateCount</span>
+                            <span class="task-summary-label">No Due Date</span>
+                        </div>
+                        <div class="task-summary-chip task-summary-chip-warning">
+                            <span class="task-summary-value">@Model.MissingTaskCount</span>
+                            <span class="task-summary-label">Missing</span>
+                        </div>
+                        <div class="task-summary-chip task-summary-chip-success">
+                            <span class="task-summary-value">@Model.DoneTaskCount</span>
+                            <span class="task-summary-label">Done</span>
+                        </div>
+                    </div>
+
+                    @for (int i = 0; i < Model.StudentSubjects.Count; i++)
+                    {
+                        var subject = Model.StudentSubjects[i];
+                        var panelId = $"task-subject-panel-{subject.SubjectId}-{i}";
+                        var subjectTasks = Model.StudentTasks
+                            .Where(item => item.Task.SubjectId == subject.SubjectId && item.Task.Section == subject.Section)
+                            .ToList();
+                        <section id="@panelId"
+                                 class="task-subject-panel @(i == 0 ? "is-active" : "")"
+                                 role="tabpanel"
+                                 aria-labelledby="task-subject-tab-@subject.SubjectId-@i">
+                            <div class="table-header" style="margin-bottom: 1rem;">
+                                <div>
+                                    <h2>@subject.SubjectCode</h2>
+                                    <p class="section-caption">@subject.SubjectName • @(string.IsNullOrWhiteSpace(subject.Section) ? "All Sections" : $"Section {subject.Section}")</p>
+                                </div>
+                            </div>
+
+                            @if (subjectTasks.Count == 0)
+                            {
+                                <div class="empty-state task-empty-state">
+                                    <div class="empty-icon">Tasks</div>
+                                    <p>No task was given by the prof for this subject yet.</p>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="task-card-grid">
+                                    @foreach (var item in subjectTasks)
+                                    {
+                                        var task = item.Task;
+                                        var submission = item.Submission;
+                                        var isLateNow = submission == null && DateTime.Now > task.DueAt;
+                                        <div class="glass-card task-card">
+                                            <div class="task-card-head">
+                                                <div>
+                                                    <div class="eyebrow-label">@(string.IsNullOrWhiteSpace(task.TargetSection) ? $"{task.SubjectCode} • All Sections" : $"{task.SubjectCode} • Section {task.TargetSection}")</div>
+                                                    <h2>@task.Title</h2>
+                                                    <p class="section-caption">@task.SubjectName</p>
+                                                </div>
+                                                <div class="task-status-stack">
+                                                    @if (submission != null)
+                                                    {
+                                                        <span class="badge @(submission.SubmissionStatus == "On Time" ? "badge-success" : "badge-warning")">@submission.SubmissionStatus</span>
+                                                    }
+                                                    else if (isLateNow)
+                                                    {
+                                                        <span class="badge badge-danger">Past Due</span>
+                                                    }
+                                                    else
+                                                    {
+                                                        <span class="badge badge-info">Open</span>
+                                                    }
+                                                </div>
+                                            </div>
+
+                                            <div class="task-meta-row">
+                                                <span><strong>Due:</strong> @task.DueAt.ToString("MMM dd, yyyy hh:mm tt")</span>
+                                                <span><strong>File:</strong> @(task.RequiresFile ? "Required" : "Optional")</span>
+                                                <span><strong>Posted by:</strong> @task.CreatedByName</span>
+                                            </div>
+
+                                            <div class="task-instructions">
+                                                <p>@task.Instructions</p>
+                                            </div>
+
+                                            @if (submission != null)
+                                            {
+                                                <div class="request-note-card">
+                                                    <span class="request-note-label">Latest Submission</span>
+                                                    <p><strong>Submitted:</strong> @submission.SubmittedAt.ToString("MMM dd, yyyy hh:mm tt")</p>
+                                                    @if (!string.IsNullOrWhiteSpace(submission.ResponseText))
+                                                    {
+                                                        <p>@submission.ResponseText</p>
+                                                    }
+                                                    @if (submission.Attachments.Count > 0)
+                                                    {
+                                                        <div class="task-attachment-list">
+                                                            @foreach (var attachment in submission.Attachments)
+                                                            {
+                                                                @if (attachment.IsImage)
+                                                                {
+                                                                    <button type="button"
+                                                                            class="task-attachment-item task-attachment-preview-trigger"
+                                                                            data-image-src="@attachment.FilePath"
+                                                                            data-image-name="@attachment.OriginalFileName">
+                                                                        <span class="task-attachment-ext">@attachment.FileExtension</span>
+                                                                        <span class="task-attachment-name">@attachment.OriginalFileName</span>
+                                                                        <span class="task-attachment-action">Preview</span>
+                                                                    </button>
+                                                                }
+                                                                else
+                                                                {
+                                                                    <a href="@attachment.FilePath" target="_blank" rel="noopener" class="task-attachment-item">
+                                                                        <span class="task-attachment-ext">@attachment.FileExtension</span>
+                                                                        <span class="task-attachment-name">@attachment.OriginalFileName</span>
+                                                                        <span class="task-attachment-action">Open</span>
+                                                                    </a>
+                                                                }
+                                                            }
+                                                        </div>
+                                                    }
+                                                </div>
+                                            }
+
+                                            <details class="task-submit-collapsible" @(submission == null ? "open" : "")>
+                                                <summary class="task-submit-summary">
+                                                    <span>@(submission == null ? "Submit your work" : "Update your submission")</span>
+                                                    <span class="btn btn-secondary btn-sm task-review-toggle">Open</span>
+                                                </summary>
+                                                <form method="post" asp-page-handler="SubmitTask" enctype="multipart/form-data" class="task-submit-form">
+                                                    <input type="hidden" name="taskId" value="@task.TaskId" />
+                                                    <div class="form-group compact-form-group" style="margin: 0;">
+                                                        <label>Response</label>
+                                                        <textarea name="responseText" class="form-control announcement-textarea" rows="4" placeholder="Write your answer, summary, or notes here.">@(submission?.ResponseText ?? "")</textarea>
+                                                    </div>
+                                                    <div class="form-group compact-form-group" style="margin: 0;">
+                                                        <label>Upload Files @(task.RequiresFile ? "(Required)" : "(Optional)")</label>
+                                                        <input type="file" name="uploadFiles" class="form-control task-file-input" multiple />
+                                                        @if (submission?.Attachments.Count > 0)
+                                                        {
+                                                            <p class="task-file-hint">Current attachments are kept. New files will be added to this submission.</p>
+                                                            <div class="task-attachment-list">
+                                                                @foreach (var attachment in submission.Attachments)
+                                                                {
+                                                                    @if (attachment.IsImage)
+                                                                    {
+                                                                        <button type="button"
+                                                                                class="task-attachment-item task-attachment-preview-trigger"
+                                                                                data-image-src="@attachment.FilePath"
+                                                                                data-image-name="@attachment.OriginalFileName">
+                                                                            <span class="task-attachment-ext">@attachment.FileExtension</span>
+                                                                            <span class="task-attachment-name">@attachment.OriginalFileName</span>
+                                                                            <span class="task-attachment-action">Preview</span>
+                                                                        </button>
+                                                                    }
+                                                                    else
+                                                                    {
+                                                                        <a href="@attachment.FilePath" target="_blank" rel="noopener" class="task-attachment-item">
+                                                                            <span class="task-attachment-ext">@attachment.FileExtension</span>
+                                                                            <span class="task-attachment-name">@attachment.OriginalFileName</span>
+                                                                            <span class="task-attachment-action">Open</span>
+                                                                        </a>
+                                                                    }
+                                                                }
+                                                            </div>
+                                                        }
+                                                        else
+                                                        {
+                                                            <p class="task-file-hint">Attach one or more files such as images, PDF, DOCX, XLSX, PPTX, TXT, or other class documents.</p>
+                                                        }
+                                                    </div>
+                                                    <div class="quick-actions-row" style="justify-content: flex-start;">
+                                                        <button type="submit" class="btn btn-primary">@(submission == null ? "Submit Task" : "Update Submission")</button>
+                                                    </div>
+                                                </form>
+                                            </details>
+                                        </div>
+                                    }
+                                </div>
+                            }
+                        </section>
+                    }
+                </div>
+            </div>
+        }
+    }
+    else
+    {
+        <details class="glass-card task-post-panel" style="margin-bottom: 1.5rem;">
+            <summary class="task-post-panel-summary">
+                <div>
+                    <h2>Create Task</h2>
+                    <p class="section-caption">Students enrolled in the selected subject will receive a notification right after you post.</p>
+                </div>
+                <span class="btn btn-secondary btn-sm task-review-toggle">Open</span>
+            </summary>
+
+            @if (Model.SubjectOptions.Count == 0)
+            {
+                <div class="empty-state" style="padding: 0;">
+                    <p>No subjects are available in your workspace yet.</p>
+                </div>
+            }
+            else
+            {
+                <form method="post" asp-page-handler="CreateTask" class="task-create-form">
+                    <div class="form-row">
+                        <div class="form-group" style="margin: 0;">
+                            <label>Subject</label>
+                            <select name="subjectId" class="form-control" id="taskSubjectSelect" required>
+                                <option value="" selected disabled hidden>Select Subject</option>
+                                @foreach (var subjectOption in Model.SubjectOptions)
+                                {
+                                    <option value="@subjectOption.Key">@subjectOption.Value</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="form-group" style="margin: 0;">
+                            <label>Section</label>
+                            <select name="targetSection" class="form-control" id="taskSectionSelect" required>
+                                <option value="" selected disabled hidden>Select Section</option>
+                                @foreach (var subjectEntry in Model.SubjectSections.OrderBy(x => x.Key))
+                                {
+                                    foreach (var sectionName in subjectEntry.Value.Where(section => !string.IsNullOrWhiteSpace(section)))
+                                    {
+                                        <option value="@sectionName" data-subject-id="@subjectEntry.Key">@sectionName</option>
+                                    }
+                                }
+                            </select>
+                        </div>
+                        <div class="form-group" style="margin: 0;">
+                            <label>Due Date and Time</label>
+                            <input type="datetime-local" name="dueAt" class="form-control" required />
+                        </div>
+                    </div>
+
+                    <div class="form-row" style="margin-top: 1rem;">
+                        <div class="form-group" style="margin: 0;">
+                            <label>Task Title</label>
+                            <input type="text" name="title" class="form-control" maxlength="160" required />
+                        </div>
+                        <div class="form-group" style="margin: 0; display: flex; align-items: end;">
+                            <label class="task-checkbox-row task-checkbox-card">
+                                <input type="checkbox" name="requiresFile" value="true" />
+                                <span class="task-checkbox-indicator" aria-hidden="true"></span>
+                                <span class="task-checkbox-copy">
+                                    <strong>Require file upload</strong>
+                                    <small>Students must attach at least one file before they can submit.</small>
+                                </span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="form-group" style="margin-top: 1rem; margin-bottom: 0;">
+                        <label>Instructions</label>
+                        <textarea name="instructions" class="form-control announcement-textarea" rows="5" required></textarea>
+                    </div>
+
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-primary">Post Task</button>
+                    </div>
+                </form>
+            }
+        </details>
+
+        <details class="glass-card task-post-panel" style="margin-bottom: 1.5rem;">
+            <summary class="task-post-panel-summary">
+                <div>
+                    <h2>Post Class Announcement</h2>
+                    <p class="section-caption">Share a class update for all sections or for one section only.</p>
+                </div>
+                <span class="btn btn-secondary btn-sm task-review-toggle">Open</span>
+            </summary>
+
+            @if (Model.SubjectOptions.Count == 0)
+            {
+                <div class="empty-state" style="padding: 0;">
+                    <p>No subjects are available in your workspace yet.</p>
+                </div>
+            }
+            else
+            {
+                <form method="post" asp-page-handler="PublishClassAnnouncement" enctype="multipart/form-data" class="task-create-form">
+                    <div class="form-row">
+                        <div class="form-group" style="margin: 0;">
+                            <label>Subject</label>
+                            <select name="subjectId" class="form-control" id="announcementSubjectSelect" required>
+                                <option value="" selected disabled hidden>Select Subject</option>
+                                @foreach (var subjectOption in Model.SubjectOptions)
+                                {
+                                    <option value="@subjectOption.Key">@subjectOption.Value</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="form-group" style="margin: 0;">
+                            <label>Section</label>
+                            <select name="targetSection" class="form-control" id="announcementSectionSelect" required>
+                                <option value="" selected disabled hidden>Select Section</option>
+                                @foreach (var subjectEntry in Model.SubjectSections.OrderBy(x => x.Key))
+                                {
+                                    foreach (var sectionName in subjectEntry.Value.Where(section => !string.IsNullOrWhiteSpace(section)))
+                                    {
+                                        <option value="@sectionName" data-subject-id="@subjectEntry.Key">@sectionName</option>
+                                    }
+                                }
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="form-group" style="margin-top: 1rem; margin-bottom: 0;">
+                        <label>Announcement Title</label>
+                        <input type="text" name="title" class="form-control" maxlength="160" required />
+                    </div>
+
+                    <div class="form-group" style="margin-top: 1rem; margin-bottom: 0;">
+                        <label>Message</label>
+                        <textarea name="body" class="form-control announcement-textarea" rows="5" required></textarea>
+                    </div>
+
+                    <div class="form-group" style="margin-top: 1rem; margin-bottom: 0;">
+                        <label>Attach Files (Optional)</label>
+                        <input type="file" name="announcementFiles" class="form-control task-file-input" multiple />
+                        <p class="task-file-hint">Attach files such as images, PDF, DOCX, XLSX, PPTX, TXT, or other class documents.</p>
+                    </div>
+
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-primary">Post Announcement</button>
+                    </div>
+                </form>
+            }
+        </details>
+
+        <div class="task-review-stack">
+            @if (Model.FacultyTaskReviews.Count == 0 && Model.FacultyClassAnnouncements.Count == 0)
+            {
+                <div class="empty-state">
+                    <div class="empty-icon">Posts</div>
+                    <p>No tasks or class announcements have been posted yet.</p>
+                </div>
+            }
+            else
+            {
+                var facultyTaskSubjects = Model.FacultyTaskReviews
+                    .Select(review => new { review.Task.SubjectId, review.Task.SubjectCode, review.Task.SubjectName })
+                    .Concat(Model.FacultyClassAnnouncements.Select(item => new { item.SubjectId, item.SubjectCode, item.SubjectName }))
+                    .GroupBy(item => new { item.SubjectId, item.SubjectCode, item.SubjectName })
+                    .OrderBy(group => group.Key.SubjectCode)
+                    .ToList();
+                <div class="faculty-task-browser">
+                    <aside class="glass-card faculty-task-sidebar">
+                        <div class="table-header" style="padding: 0; border: 0; margin-bottom: 1rem;">
+                            <div>
+                                <h2>Class Workspace</h2>
+                                <p class="section-caption">Choose a subject and section to see tasks and announcements together.</p>
+                            </div>
+                        </div>
+                        <div class="faculty-task-subject-list" role="tablist" aria-label="Created task subjects">
+                            @for (int i = 0; i < facultyTaskSubjects.Count; i++)
+                            {
+                                var subjectGroup = facultyTaskSubjects[i];
+                                var subjectPanelId = $"faculty-task-panel-{subjectGroup.Key.SubjectId}-{i}";
+                                var taskCount = Model.FacultyTaskReviews.Count(review => review.Task.SubjectId == subjectGroup.Key.SubjectId);
+                                var announcementCount = Model.FacultyClassAnnouncements.Count(item => item.SubjectId == subjectGroup.Key.SubjectId);
+                                <button type="button"
+                                        class="faculty-task-subject-button @(i == 0 ? "is-active" : "")"
+                                        data-faculty-task-target="@subjectPanelId"
+                                        role="tab"
+                                        aria-selected="@(i == 0 ? "true" : "false")">
+                                    <span class="faculty-task-subject-code">@subjectGroup.Key.SubjectCode</span>
+                                    <span class="faculty-task-subject-copy">
+                                        <strong>@subjectGroup.Key.SubjectName</strong>
+                                        <small>@taskCount task(s) &#8226; @announcementCount post(s)</small>
+                                    </span>
+                                </button>
+                            }
+                        </div>
+                    </aside>
+
+                    <div class="faculty-task-panels">
+                        @for (int i = 0; i < facultyTaskSubjects.Count; i++)
+                        {
+                            var subjectGroup = facultyTaskSubjects[i];
+                            var subjectPanelId = $"faculty-task-panel-{subjectGroup.Key.SubjectId}-{i}";
+                            var subjectTasks = Model.FacultyTaskReviews
+                                .Where(review => review.Task.SubjectId == subjectGroup.Key.SubjectId)
+                                .OrderByDescending(review => review.Task.CreatedAt)
+                                .ToList();
+                            var subjectAnnouncements = Model.FacultyClassAnnouncements
+                                .Where(item => item.SubjectId == subjectGroup.Key.SubjectId)
+                                .OrderByDescending(item => item.CreatedAt)
+                                .ToList();
+                            var sections = subjectTasks
+                                .Select(review => string.IsNullOrWhiteSpace(review.Task.TargetSection) ? "" : review.Task.TargetSection)
+                                .Concat(subjectAnnouncements.Select(item => string.IsNullOrWhiteSpace(item.TargetSection) ? "" : item.TargetSection))
+                                .Distinct(StringComparer.OrdinalIgnoreCase)
+                                .OrderBy(section => string.IsNullOrWhiteSpace(section) ? "" : section)
+                                .ToList();
+                            var availableSections = sections.Where(sectionName => !string.IsNullOrWhiteSpace(sectionName)).ToList();
+                            <section id="@subjectPanelId" class="faculty-task-panel @(i == 0 ? "is-active" : "")" role="tabpanel">
+                                <div class="table-header" style="margin-bottom: 1rem;">
+                                    <div>
+                                        <h2>@subjectGroup.Key.SubjectCode</h2>
+                                        <p class="section-caption">@subjectGroup.Key.SubjectName</p>
+                                    </div>
+                                    <div class="faculty-task-filter">
+                                        <label for="facultyTaskSection-@subjectGroup.Key.SubjectId">Section</label>
+                                        <select id="facultyTaskSection-@subjectGroup.Key.SubjectId"
+                                                class="form-control compact-select faculty-task-section-select"
+                                                data-faculty-task-panel="@subjectPanelId">
+                                            @if (availableSections.Count == 0)
+                                            {
+                                                <option value="" selected disabled>No section available</option>
+                                            }
+                                            @foreach (var sectionName in availableSections)
+                                            {
+                                                <option value="@sectionName">@sectionName</option>
+                                            }
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <div class="faculty-workspace-feed" data-faculty-task-list>
+                                    @foreach (var announcement in subjectAnnouncements)
+                                    {
+                                        var announcementSection = string.IsNullOrWhiteSpace(announcement.TargetSection) ? "" : announcement.TargetSection;
+                                        var announcementSectionLabel = string.IsNullOrWhiteSpace(announcement.TargetSection) ? "All Sections" : announcement.TargetSection;
+                                        <details class="glass-card class-announcement-card faculty-workspace-item" data-workspace-section="@announcementSection">
+                                            <summary class="class-announcement-summary">
+                                                <div class="class-announcement-copy">
+                                                    <span class="badge badge-info faculty-workspace-kind">Announcement</span>
+                                                    <strong>@announcement.Title</strong>
+                                                    <p class="section-caption">@announcementSectionLabel &#8226; @announcement.CreatedAt.ToString("MMM dd, yyyy hh:mm tt")</p>
+                                                </div>
+                                                <span class="btn btn-secondary btn-sm task-review-toggle">Open</span>
+                                            </summary>
+                                            <div class="class-announcement-body">
+                                                <div class="task-instructions">
+                                                    <p>@announcement.Body</p>
+                                                </div>
+                                                @if (announcement.Attachments.Count > 0)
+                                                {
+                                                    <div class="task-attachment-list">
+                                                        @foreach (var attachment in announcement.Attachments)
+                                                        {
+                                                            @if (attachment.IsImage)
+                                                            {
+                                                                <button type="button"
+                                                                        class="task-attachment-item task-attachment-preview-trigger"
+                                                                        data-image-src="@attachment.FilePath"
+                                                                        data-image-name="@attachment.OriginalFileName">
+                                                                    <span class="task-attachment-ext">@attachment.FileExtension</span>
+                                                                    <span class="task-attachment-name">@attachment.OriginalFileName</span>
+                                                                    <span class="task-attachment-action">Preview</span>
+                                                                </button>
+                                                            }
+                                                            else
+                                                            {
+                                                                <a href="@attachment.FilePath" target="_blank" rel="noopener" class="task-attachment-item">
+                                                                    <span class="task-attachment-ext">@attachment.FileExtension</span>
+                                                                    <span class="task-attachment-name">@attachment.OriginalFileName</span>
+                                                                    <span class="task-attachment-action">Open</span>
+                                                                </a>
+                                                            }
+                                                        }
+                                                    </div>
+                                                }
+                                                <p class="section-caption">Posted by @announcement.AuthorName</p>
+                                                <form method="post" asp-page-handler="DeleteClassAnnouncement" class="workspace-delete-form">
+                                                    <input type="hidden" name="announcementId" value="@announcement.AnnouncementId" />
+                                                    <button type="submit"
+                                                            class="btn btn-danger btn-sm"
+                                                            data-confirm="Delete this class announcement? Students will no longer see it in this workspace."
+                                                            data-confirm-title="Delete Announcement">
+                                                        Delete Announcement
+                                                    </button>
+                                                </form>
+                                            </div>
+                                        </details>
+                                    }
+
+                                    @foreach (var review in subjectTasks)
+                                    {
+                                        var reviewSection = string.IsNullOrWhiteSpace(review.Task.TargetSection) ? "" : review.Task.TargetSection;
+                                        var sectionLabel = string.IsNullOrWhiteSpace(review.Task.TargetSection) ? "All Sections" : review.Task.TargetSection;
+                                        <details class="table-wrapper task-review-card task-review-collapsible faculty-workspace-item" data-workspace-section="@reviewSection">
+                                            <summary class="task-review-summary">
+                                                <div class="task-review-summary-copy">
+                                                    <span class="badge badge-warning faculty-workspace-kind">Task</span>
+                                                    <strong>@review.Task.Title</strong>
+                                                    <p class="section-caption">@sectionLabel • Due @review.Task.DueAt.ToString("MMM dd, yyyy hh:mm tt")</p>
+                                                </div>
+                                                <div class="task-review-badges">
+                                                    <span class="badge badge-info">@review.Task.EnrolledStudentCount enrolled</span>
+                                                    <span class="badge badge-success">@review.Task.SubmissionCount submitted</span>
+                                                    <span class="btn btn-secondary btn-sm task-review-toggle">Open</span>
+                                                </div>
+                                            </summary>
+                                            <div class="task-review-details">
+                                                <div class="task-review-copy">
+                                                    <p>@review.Task.Instructions</p>
+                                                </div>
+                                                @if (review.Submissions.Count == 0)
+                                                {
+                                                    <div class="empty-state">
+                                                        <p>No student submissions yet for this task.</p>
+                                                    </div>
+                                                }
+                                                else
+                                                {
+                                                    <table>
+                                                        <thead>
+                                                            <tr>
+                                                                <th>Student No.</th>
+                                                                <th>Student Name</th>
+                                                                <th>Submitted</th>
+                                                                <th>Status</th>
+                                                                <th>Response</th>
+                                                                <th>Files</th>
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody>
+                                                            @foreach (var submission in review.Submissions)
+                                                            {
+                                                                <tr>
+                                                                    <td>@submission.StudentNumber</td>
+                                                                    <td>@submission.StudentName</td>
+                                                                    <td>@submission.SubmittedAt.ToString("MMM dd, yyyy hh:mm tt")</td>
+                                                                    <td>
+                                                                        <span class="badge @(submission.SubmissionStatus == "On Time" ? "badge-success" : "badge-warning")">@submission.SubmissionStatus</span>
+                                                                    </td>
+                                                                    <td>@(string.IsNullOrWhiteSpace(submission.ResponseText) ? "No text response" : submission.ResponseText)</td>
+                                                                    <td>
+                                                                        @if (submission.Attachments.Count > 0)
+                                                                        {
+                                                                            <div class="task-attachment-list task-attachment-list-compact">
+                                                                                @foreach (var attachment in submission.Attachments)
+                                                                                {
+                                                                                    @if (attachment.IsImage)
+                                                                                    {
+                                                                                        <button type="button"
+                                                                                                class="task-attachment-item task-attachment-item-compact task-attachment-preview-trigger"
+                                                                                                data-image-src="@attachment.FilePath"
+                                                                                                data-image-name="@attachment.OriginalFileName">
+                                                                                            <span class="task-attachment-ext">@attachment.FileExtension</span>
+                                                                                            <span class="task-attachment-name">@attachment.OriginalFileName</span>
+                                                                                        </button>
+                                                                                    }
+                                                                                    else
+                                                                                    {
+                                                                                        <a href="@attachment.FilePath" target="_blank" rel="noopener" class="task-attachment-item task-attachment-item-compact">
+                                                                                            <span class="task-attachment-ext">@attachment.FileExtension</span>
+                                                                                            <span class="task-attachment-name">@attachment.OriginalFileName</span>
+                                                                                        </a>
+                                                                                    }
+                                                                                }
+                                                                            </div>
+                                                                        }
+                                                                        else
+                                                                        {
+                                                                            <span class="section-caption">No file</span>
+                                                                        }
+                                                                    </td>
+                                                                </tr>
+                                                            }
+                                                        </tbody>
+                                                    </table>
+                                                }
+                                                <form method="post" asp-page-handler="DeleteTask" class="workspace-delete-form">
+                                                    <input type="hidden" name="taskId" value="@review.Task.TaskId" />
+                                                    <button type="submit"
+                                                            class="btn btn-danger btn-sm"
+                                                            data-confirm="Delete this task and its student submissions? This cannot be undone."
+                                                            data-confirm-title="Delete Task">
+                                                        Delete Task
+                                                    </button>
+                                                </form>
+                                            </div>
+                                        </details>
+                                    }
+                                </div>
+                                <div class="empty-state faculty-task-empty-state" data-faculty-workspace-empty hidden>
+                                    <p>No tasks or announcements match this section yet.</p>
+                                </div>
+                            </section>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+
+        @* The announcement browser is now merged into the class workspace above. *@
+        @* <div class="task-review-stack" style="margin-top: 1.5rem;">
+            @if (Model.FacultyClassAnnouncements.Count == 0)
+            {
+                <div class="empty-state">
+                    <div class="empty-icon">Posts</div>
+                    <p>No class announcements have been posted yet.</p>
+                </div>
+            }
+            else
+            {
+                var facultyAnnouncementSubjects = Model.FacultyClassAnnouncements
+                    .GroupBy(item => new { item.SubjectId, item.SubjectCode, item.SubjectName })
+                    .OrderBy(group => group.Key.SubjectCode)
+                    .ToList();
+                <div class="faculty-task-browser">
+                    <aside class="glass-card faculty-task-sidebar">
+                        <div class="table-header" style="padding: 0; border: 0; margin-bottom: 1rem;">
+                            <div>
+                                <h2>Announcement Subjects</h2>
+                                <p class="section-caption">Choose a subject and section to review your class posts.</p>
+                            </div>
+                        </div>
+                        <div class="faculty-task-subject-list" role="tablist" aria-label="Class announcement subjects">
+                            @for (int i = 0; i < facultyAnnouncementSubjects.Count; i++)
+                            {
+                                var subjectGroup = facultyAnnouncementSubjects[i];
+                                var subjectPanelId = $"faculty-announcement-panel-{subjectGroup.Key.SubjectId}-{i}";
+                                <button type="button"
+                                        class="faculty-task-subject-button @(i == 0 ? "is-active" : "")"
+                                        data-faculty-announcement-target="@subjectPanelId"
+                                        role="tab"
+                                        aria-selected="@(i == 0 ? "true" : "false")">
+                                    <span class="faculty-task-subject-code">@subjectGroup.Key.SubjectCode</span>
+                                    <span class="faculty-task-subject-copy">
+                                        <strong>@subjectGroup.Key.SubjectName</strong>
+                                        <small>@subjectGroup.Count() post(s)</small>
+                                    </span>
+                                </button>
+                            }
+                        </div>
+                    </aside>
+
+                    <div class="faculty-task-panels">
+                        @for (int i = 0; i < facultyAnnouncementSubjects.Count; i++)
+                        {
+                            var subjectGroup = facultyAnnouncementSubjects[i];
+                            var subjectPanelId = $"faculty-announcement-panel-{subjectGroup.Key.SubjectId}-{i}";
+                            var sections = subjectGroup
+                                .Select(item => string.IsNullOrWhiteSpace(item.TargetSection) ? "" : item.TargetSection)
+                                .Distinct(StringComparer.OrdinalIgnoreCase)
+                                .OrderBy(section => string.IsNullOrWhiteSpace(section) ? "" : section)
+                                .ToList();
+                            <section id="@subjectPanelId" class="faculty-announcement-panel @(i == 0 ? "is-active" : "")" role="tabpanel">
+                                <div class="table-header" style="margin-bottom: 1rem;">
+                                    <div>
+                                        <h2>@subjectGroup.Key.SubjectCode</h2>
+                                        <p class="section-caption">@subjectGroup.Key.SubjectName</p>
+                                    </div>
+                                    <div class="faculty-task-filter">
+                                        <label for="facultyAnnouncementSection-@subjectGroup.Key.SubjectId">Section</label>
+                                        <select id="facultyAnnouncementSection-@subjectGroup.Key.SubjectId"
+                                                class="form-control compact-select faculty-announcement-section-select"
+                                                data-faculty-announcement-panel="@subjectPanelId">
+                                            <option value="">All Sections</option>
+                                            @foreach (var sectionName in sections.Where(sectionName => !string.IsNullOrWhiteSpace(sectionName)))
+                                            {
+                                                <option value="@sectionName">Section @sectionName</option>
+                                            }
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <div class="class-announcement-stack" data-faculty-announcement-list>
+                                    @foreach (var announcement in subjectGroup.OrderByDescending(item => item.CreatedAt))
+                                    {
+                                        var sectionLabel = string.IsNullOrWhiteSpace(announcement.TargetSection) ? "All Sections" : $"Section {announcement.TargetSection}";
+                                        var announcementSection = string.IsNullOrWhiteSpace(announcement.TargetSection) ? "" : announcement.TargetSection;
+                                        <details class="glass-card class-announcement-card" data-announcement-section="@announcementSection">
+                                            <summary class="class-announcement-summary">
+                                                <div class="class-announcement-copy">
+                                                    <strong>@announcement.Title</strong>
+                                                    <p class="section-caption">@sectionLabel &#8226; @announcement.CreatedAt.ToString("MMM dd, yyyy hh:mm tt")</p>
+                                                </div>
+                                                <span class="btn btn-secondary btn-sm task-review-toggle">Open</span>
+                                            </summary>
+                                            <div class="class-announcement-body">
+                                                <div class="task-instructions">
+                                                    <p>@announcement.Body</p>
+                                                </div>
+                                                <p class="section-caption">Posted by @announcement.AuthorName</p>
+                                            </div>
+                                        </details>
+                                    }
+                                </div>
+                                <div class="empty-state faculty-task-empty-state" data-faculty-announcement-empty hidden>
+                                    <p>No class announcements match this section yet.</p>
+                                </div>
+                            </section>
+                        }
+                    </div>
+                </div>
+            }
+        </div> *@
+    }
+</div>
+
+<div id="taskAttachmentPreviewModal" class="student-review-modal" aria-hidden="true">
+    <div class="student-review-backdrop" data-task-preview-close="true"></div>
+    <div class="student-review-panel task-image-preview-panel" role="dialog" aria-modal="true" aria-labelledby="taskAttachmentPreviewTitle">
+        <div class="student-review-header">
+            <div>
+                <p class="section-caption">Image Attachment</p>
+                <h2 id="taskAttachmentPreviewTitle">Attachment Preview</h2>
+            </div>
+            <button type="button" class="student-review-close" data-task-preview-close="true" aria-label="Close image preview">x</button>
+        </div>
+        <div class="task-image-preview-body">
+            <img id="taskAttachmentPreviewImage" src="" alt="Task attachment preview" />
+        </div>
+    </div>
+</div>
+
+<script>
+    (function () {
+        var subjectSelect = document.getElementById("taskSubjectSelect");
+        var sectionSelect = document.getElementById("taskSectionSelect");
+        var announcementSubjectSelect = document.getElementById("announcementSubjectSelect");
+        var announcementSectionSelect = document.getElementById("announcementSectionSelect");
+
+        function syncSections(subjectElement, sectionElement) {
+            if (!subjectElement || !sectionElement) return;
+
+            var selectedSubjectId = subjectElement.value;
+            var options = Array.prototype.slice.call(sectionElement.options);
+            var hasVisibleOption = false;
+            sectionElement.disabled = true;
+
+            options.forEach(function (option, index) {
+                if (index === 0) {
+                    option.hidden = false;
+                    option.disabled = true;
+                    return;
+                }
+
+                var matches = selectedSubjectId && option.getAttribute("data-subject-id") === selectedSubjectId;
+                option.hidden = !matches;
+                option.disabled = !matches;
+                if (matches) {
+                    hasVisibleOption = true;
+                }
+            });
+
+            if (!hasVisibleOption) {
+                sectionElement.value = "";
+                return;
+            }
+
+            sectionElement.disabled = false;
+            sectionElement.value = "";
+        }
+
+        if (subjectSelect && sectionSelect) {
+            subjectSelect.addEventListener("change", function () {
+                syncSections(subjectSelect, sectionSelect);
+            });
+            syncSections(subjectSelect, sectionSelect);
+        }
+
+        if (announcementSubjectSelect && announcementSectionSelect) {
+            announcementSubjectSelect.addEventListener("change", function () {
+                syncSections(announcementSubjectSelect, announcementSectionSelect);
+            });
+            syncSections(announcementSubjectSelect, announcementSectionSelect);
+        }
+
+        var facultySubjectButtons = Array.prototype.slice.call(document.querySelectorAll(".faculty-task-subject-button"));
+        var facultyTaskPanels = Array.prototype.slice.call(document.querySelectorAll(".faculty-task-panel"));
+        var facultySectionSelects = Array.prototype.slice.call(document.querySelectorAll(".faculty-task-section-select"));
+        var facultyAnnouncementButtons = Array.prototype.slice.call(document.querySelectorAll("[data-faculty-announcement-target]"));
+        var facultyAnnouncementPanels = Array.prototype.slice.call(document.querySelectorAll(".faculty-announcement-panel"));
+        var facultyAnnouncementSectionSelects = Array.prototype.slice.call(document.querySelectorAll(".faculty-announcement-section-select"));
+
+        function activateFacultyTaskPanel(targetId) {
+            facultySubjectButtons.forEach(function (button) {
+                var isActive = button.getAttribute("data-faculty-task-target") === targetId;
+                button.classList.toggle("is-active", isActive);
+                button.setAttribute("aria-selected", isActive ? "true" : "false");
+            });
+
+            facultyTaskPanels.forEach(function (panel) {
+                panel.classList.toggle("is-active", panel.id === targetId);
+            });
+        }
+
+        function filterFacultyTasks(select) {
+            var panelId = select.getAttribute("data-faculty-task-panel");
+            var selectedSection = select.value || "";
+            var panel = document.getElementById(panelId);
+            if (!panel) return;
+
+            var cards = Array.prototype.slice.call(panel.querySelectorAll(".faculty-workspace-item"));
+            var visibleCount = 0;
+
+            cards.forEach(function (card) {
+                var cardSection = card.getAttribute("data-workspace-section") || "";
+                var showCard = selectedSection ? cardSection === selectedSection : false;
+                card.hidden = !showCard;
+                if (showCard) {
+                    visibleCount++;
+                } else {
+                    card.removeAttribute("open");
+                }
+            });
+
+            var emptyState = panel.querySelector("[data-faculty-workspace-empty]");
+            if (emptyState) {
+                emptyState.hidden = visibleCount > 0;
+            }
+        }
+
+        facultySubjectButtons.forEach(function (button) {
+            button.addEventListener("click", function () {
+                activateFacultyTaskPanel(button.getAttribute("data-faculty-task-target"));
+            });
+        });
+
+        facultySectionSelects.forEach(function (select) {
+            select.addEventListener("change", function () {
+                filterFacultyTasks(select);
+            });
+            filterFacultyTasks(select);
+        });
+
+        function activateFacultyAnnouncementPanel(targetId) {
+            facultyAnnouncementButtons.forEach(function (button) {
+                var isActive = button.getAttribute("data-faculty-announcement-target") === targetId;
+                button.classList.toggle("is-active", isActive);
+                button.setAttribute("aria-selected", isActive ? "true" : "false");
+            });
+
+            facultyAnnouncementPanels.forEach(function (panel) {
+                panel.classList.toggle("is-active", panel.id === targetId);
+            });
+        }
+
+        function filterFacultyAnnouncements(select) {
+            var panelId = select.getAttribute("data-faculty-announcement-panel");
+            var selectedSection = select.value || "";
+            var panel = document.getElementById(panelId);
+            if (!panel) return;
+
+            var cards = Array.prototype.slice.call(panel.querySelectorAll(".class-announcement-card"));
+            var visibleCount = 0;
+
+            cards.forEach(function (card) {
+                var cardSection = card.getAttribute("data-announcement-section") || "";
+                var showCard = !selectedSection || cardSection === "" || cardSection === selectedSection;
+                card.hidden = !showCard;
+                if (showCard) {
+                    visibleCount++;
+                } else {
+                    card.removeAttribute("open");
+                }
+            });
+
+            var emptyState = panel.querySelector("[data-faculty-announcement-empty]");
+            if (emptyState) {
+                emptyState.hidden = visibleCount > 0;
+            }
+        }
+
+        facultyAnnouncementButtons.forEach(function (button) {
+            button.addEventListener("click", function () {
+                activateFacultyAnnouncementPanel(button.getAttribute("data-faculty-announcement-target"));
+            });
+        });
+
+        facultyAnnouncementSectionSelects.forEach(function (select) {
+            select.addEventListener("change", function () {
+                filterFacultyAnnouncements(select);
+            });
+            filterFacultyAnnouncements(select);
+        });
+
+        var subjectButtons = Array.prototype.slice.call(document.querySelectorAll(".task-subject-button"));
+        var subjectPanels = Array.prototype.slice.call(document.querySelectorAll(".task-subject-panel"));
+
+        function activateSubjectPanel(targetId) {
+            subjectButtons.forEach(function (button) {
+                var isActive = button.getAttribute("data-task-subject-target") === targetId;
+                button.classList.toggle("is-active", isActive);
+                button.setAttribute("aria-selected", isActive ? "true" : "false");
+            });
+
+            subjectPanels.forEach(function (panel) {
+                panel.classList.toggle("is-active", panel.id === targetId);
+            });
+        }
+
+        subjectButtons.forEach(function (button) {
+            button.addEventListener("click", function () {
+                activateSubjectPanel(button.getAttribute("data-task-subject-target"));
+            });
+        });
+
+        var modal = document.getElementById("taskAttachmentPreviewModal");
+        if (!modal) return;
+
+        var previewImage = document.getElementById("taskAttachmentPreviewImage");
+        var previewTitle = document.getElementById("taskAttachmentPreviewTitle");
+        var lastTrigger = null;
+
+        function openPreview(trigger) {
+            lastTrigger = trigger;
+            previewImage.src = trigger.dataset.imageSrc || "";
+            previewImage.alt = trigger.dataset.imageName || "Task attachment preview";
+            previewTitle.textContent = trigger.dataset.imageName || "Attachment Preview";
+            modal.classList.add("is-open");
+            modal.setAttribute("aria-hidden", "false");
+            document.body.classList.add("modal-open");
+        }
+
+        function closePreview() {
+            modal.classList.remove("is-open");
+            modal.setAttribute("aria-hidden", "true");
+            previewImage.src = "";
+            if (lastTrigger) {
+                lastTrigger.focus();
+            }
+            document.body.classList.remove("modal-open");
+        }
+
+        document.addEventListener("click", function (event) {
+            var trigger = event.target.closest(".task-attachment-preview-trigger");
+            if (trigger) {
+                openPreview(trigger);
+                return;
+            }
+
+            if (event.target.closest("[data-task-preview-close='true']")) {
+                closePreview();
+            }
+        });
+
+        document.addEventListener("keydown", function (event) {
+            if (event.key === "Escape" && modal.classList.contains("is-open")) {
+                closePreview();
+            }
+        });
+    })();
+</script>
